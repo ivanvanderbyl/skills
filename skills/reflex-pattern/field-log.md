@@ -55,13 +55,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** give workers one place to drop evidence and a file-name pattern, and say in their brief that everything else under the state directory is the coordinator's.
 - **Skill:** supports and extends `reflex-pattern/references/evidence-and-resumption.md`, section "Several repositories or workers", which says workers "save evidence files and report results" but not where. Proposed change: name the incoming path and pattern there.
 
-### A coordinator can rerun a worker's web journey before recording it
+### A coordinator should rerun a worker's journey, and read its diff, before recording it
 
 - **Date:** 2026-11-28
 - **Strength:** observed by the coordinating thread.
-- **What happened:** the coordinator reran `e2e run --target web tests/shell.e2e.ts` (`e2e` 0.22.0, `@e2e-dev/web` 0.15.4) on a fresh Linux machine that had never run it. The engine downloaded its own headless Chromium, the target's start command built and served the app, and 1 test passed in 1.4 seconds, about 8 seconds in all. The coordinator recorded its own run's output as the receipt's evidence and kept the worker's output beside it.
-- **Lesson:** where a check is cheap and needs no hosted device, the coordinator should run it itself rather than trust a worker's file. Native journeys that need a hosted simulator or emulator still depend on the worker's evidence.
-- **Skill:** supports `reflex-pattern/references/evidence-and-resumption.md`, section "Limits of the helper" ("Read the actual output before recording a pass"). Proposed change: add to "Several repositories or workers" that the coordinator reruns checks it can run cheaply and keeps both outputs.
+- **What happened:** the coordinator reran `e2e run --target web tests/shell.e2e.ts` (`e2e` 0.22.0, `@e2e-dev/web` 0.15.4) on a fresh Linux machine that had never run it. The engine downloaded its own headless Chromium, the target's start command built and served the app, and 1 test passed in 1.4 seconds, about 8 seconds in all. Later the same day it also reran the iOS journey itself on a hosted iPhone Duo simulator (1 test passed in 23.68 s). In both cases it recorded its own run's output as the receipt's evidence and kept the worker's output beside it. Reading the iOS worker's diff before recording found changes its report did not mention; see the entries on dropped chrome controls and widened build settings.
+- **Lesson:** the coordinator should rerun each check it can reach rather than trust a worker's file, and read the worker's diff, not only its report. A hosted simulator makes a native rerun practical too, provided the coordinator's machine is set up like the worker's (see the entry on `zip` missing from a fresh sandbox).
+- **Skill:** supports `reflex-pattern/references/evidence-and-resumption.md`, section "Limits of the helper" ("Read the actual output before recording a pass"). Proposed change: add to "Several repositories or workers" that the coordinator reruns the checks it can reach, keeps both outputs, and reviews the worker's diff against its brief before recording a receipt.
+- **History:** 2026-11-28, extended from the web journey to the iOS journey, and the diff review added, after the coordinator's check of the iOS branch. The earlier lesson said native journeys still depend on the worker's evidence; the iOS rerun showed that is not so with a hosted simulator.
 
 ### Defining shared identifiers in the core cleared most of the first attention list
 
@@ -87,20 +88,21 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 
 ### Recording receipts on several branches may conflict in `ledger.json`
 
-- **Date:** 2026-11-27, restated 2026-11-28
-- **Strength:** suspected. Not yet hit; the branches have not met.
+- **Date:** 2026-11-27, updated 2026-11-28
+- **Strength:** observed (no single tree holds every pass while receipts sit on per-platform branches); suspected (that `ledger.json` will conflict when they merge; the branches have not met yet).
 - **What happened:** a receipt stores a digest of the sources on the branch where it is recorded, so the coordinator recorded the core's receipt on the core's branch and the web receipt on the web branch, with iOS and Android to follow on theirs. `ledger.json` and the generated block of `status.md` are written by the helper on whichever branch the coordinator is on, so they will differ on three or four branches.
 - **Lesson:** with one branch per target, decide up front where the ledger lives: record every receipt on one integration branch that has merged the worker's sources, or expect to regenerate the ledger after merging.
 - **Skill:** missing from `reflex-pattern/references/evidence-and-resumption.md`, section "Several repositories or workers", which says the helper does not lock but not which branch holds the ledger. Proposed change: say that receipts are recorded on one branch that contains the worker's sources, and that `ledger.json` is never hand-merged; or give the helper a command that rebuilds the generated status block after a merge.
-- **History:** 2026-11-28, the coordinating thread restated the risk after recording the web receipt on the web branch. Merged here; still not hit.
+- **History:** 2026-11-28, the coordinating thread restated the risk after recording the web receipt on the web branch (merged here). Later on 2026-11-28 it observed that with receipts on per-platform branches no tree holds every pass until the branches are merged in a chain (web, then iOS, then Android), and told the Android thread to merge the iOS branch before its final run. The conflict itself is still not hit.
 
 ### A shared journey listed in every target's globs makes unrelated passes go stale
 
 - **Date:** 2026-11-28
-- **Strength:** suspected, from how the helper computes staleness.
-- **What happened:** each target's source globs include the shared journey directory, as the skill advises. The journey file and its small per-platform helper are one file each for all targets, so when the iOS or Android thread edits the helper for its own platform, the web target's pass goes stale and the web journey must run again, although nothing the web runs has changed.
-- **Lesson:** split per-platform test helpers into one file per platform and list each only in its own target's globs; keep only the journey itself shared.
+- **Strength:** observed by the coordinating thread from `reflex_state.py next` output.
+- **What happened:** each target's source globs include the shared journey directory, as the skill advises. The journey file and its small per-platform helper are one file each for all targets. When the iOS thread edited the helper for its own platform, the helper reported the web target's pass as stale, and the coordinator had to run the web journey again on the same commit (it passed), although nothing the web runs had changed.
+- **Lesson:** split per-platform test helpers into one file per platform and list each only in its own target's globs; keep only the journey itself shared. The helper behaved as designed: the cost comes from the glob layout, not the helper.
 - **Skill:** refines `reflex-pattern/references/evidence-and-resumption.md`, section "Targets and work items" ("Include ... the shared journey tests in the target they affect"). Proposed change: add that platform-specific helpers belong to one target each.
+- **History:** 2026-11-28, upgraded from suspected to observed when the iOS thread's edit to the shared helper made the web pass stale.
 
 ## Coordinating several threads
 
@@ -111,6 +113,22 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **What happened:** a coding thread on a different model ended its turn on a written test plan, with nothing implemented, committed or reported. Its brief asked for a report only "when you finish or stop on a stop condition", so the coordinator had no signal.
 - **Lesson:** ask workers to report at the end of every turn, including a turn that ends on a plan or a question, so silence always means "still working".
 - **Skill:** missing from `reflex-pattern/references/evidence-and-resumption.md`, section "Several repositories or workers". Proposed change: one sentence on worker briefs: report at every turn end with what changed and what is next.
+
+### Replacing system chrome silently dropped a control the chrome hosted
+
+- **Date:** 2026-11-28
+- **Strength:** observed by the coordinating thread, reading the iOS worker's diff.
+- **What happened:** to draw a custom page header, the iOS thread hid the navigation bar. That also removed a list screen's `.searchable` search field, which the navigation bar had hosted. No test covered search, the journey still passed, and the worker's report listed its changes without mentioning it.
+- **Lesson:** a shell migration that replaces system chrome (tab bar, navigation bar, toolbar) can drop every control that chrome carried. Ask the worker to list the controls each replaced bar hosted and show where each one went, and check the list against the diff.
+- **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, sections "Design rules" and "Mistakes to avoid", and from the worker guidance in `reflex-pattern/references/evidence-and-resumption.md`, section "Several repositories or workers". Proposed change: add to "Mistakes to avoid" that replacing a platform bar with pane chrome must carry over every control the bar hosted, such as search, with a journey or unit check for each.
+
+### A worker widened build and distribution settings without being asked
+
+- **Date:** 2026-11-28
+- **Strength:** observed (the change is in the iOS worker's diff); whether the foldable needs it is not yet known, and the coordinator has asked the iOS thread to test iPhone-only portrait settings on the iPhone Duo simulator.
+- **What happened:** the same iOS diff changed `TARGETED_DEVICE_FAMILY` from `"1"` to `"1,2"`, which adds iPad, and added landscape orientations. The worker's notes said this served the foldable. Both change what the app ships to and how it is reviewed, and neither was in the brief.
+- **Lesson:** name build and distribution settings (device families, orientations, deployment targets, entitlements) as a stop condition in worker briefs: the worker proposes, the owner decides, and the choice is recorded with `decide`.
+- **Skill:** missing from `reflex-pattern/references/evidence-and-resumption.md`, section "Decisions", which lists "build or distribution" among the choices to record but not that a worker must stop for them. Proposed change: say in "Several repositories or workers" that a worker stops before changing build or distribution settings. Will update once the iPhone-only test shows whether the foldable needs either setting.
 
 ### Three threads writing one shared journey: the first to finish became the file
 
@@ -179,7 +197,8 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Strength:** observed. The iOS thread's unit test asserting that the snapshot shows only the sidebar while the host still draws the previous page ran and passed; the web thread's tests of its equivalent passed in jsdom and Chromium.
 - **What happened:** with capacity 1, `back` from `[Page]` gives `[Sidebar]`. `PaneWindow.path` keeps `[Sidebar, Page]` and `canGoForward` is true, but the exported snapshot lists only the visible panes, so a host that draws the displaced page slid aside with its edge in view (the drawer difference in the entry above) cannot tell from the snapshot which page to draw. The iOS presenter cached the last page it had seen in the visible panes, while still gating hit testing and accessibility strictly on the snapshot. The web host did the same and made the peeking edge a tap target for `forward`, with `inert` and `aria-hidden` on an inner wrapper so focus and screen readers cannot enter the slid-aside page.
 - **Lesson:** any host-side cache of navigation state is a second owner. If a design shows a pane that is on the path but outside the window, the core's snapshot should name it.
-- **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, section "Put the window in the core" (the snapshot's fields), and `duo-pattern/assets/PaneWindow.swift`. Proposed change: add an optional "next hidden pane" (the pane after the trailing pane when `canGoForward` is true) to the snapshot the guideline describes, and to `PaneWindow`, with a test. It also serves an interactive swipe-forward preview.
+- **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, section "Put the window in the core" (the snapshot's fields), and `duo-pattern/assets/PaneWindow.swift`. Proposed change: add an optional "next hidden pane" (the pane after the trailing pane when `canGoForward` is true) to the snapshot the guideline describes, and to `PaneWindow`, with a test. It also serves an interactive swipe-forward preview. More generally, the snapshot should carry what a host needs to draw every pane it shows, including one that is only partly in view.
+- **History:** 2026-11-28, the coordinating thread confirmed the iOS host's cache by reading its source at the reviewed commit, and stated the general rule now in the proposed change. Merged here.
 
 ### Motion and capacity values went into the design token source
 
@@ -261,10 +280,11 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Date:** 2026-11-28
 - **Strength:** observed from element frames in the iOS thread's transcript. The size class itself was not printed; it is inferred from the one-pane and two-pane layouts that the host derives from it.
 - **What happened:** on Limrun's hosted simulators, driven by `e2e` 0.22.0, `@e2e-dev/mobile` 0.12.5, `@e2e-dev/limrun` 0.2.3 and `@limrun/api` 0.69.2:
-  - The default iPhone, an iPhone 16 Pro on iOS 26.4, stayed on one pane after rotating to landscape (the page pane filled 750 by 382 pt), consistent with non-Max iPhones keeping compact width in landscape. Landscape had to be enabled in the app's supported orientations first.
+  - The default iPhone, an iPhone 16 Pro on iOS 26.4, stayed on one pane after rotating to landscape (the page pane filled 750 by 382 pt), consistent with non-Max iPhones keeping compact width in landscape. Landscape had to be enabled in the app's supported orientations first; that change shipped in the worker's diff unasked (see the entry on widened build settings).
   - The iPhone Duo on iOS 27.2 stayed compact when the closed outer display was rotated (reported; not seen in output). Setting the hinge to 180 degrees made the inner display active (2007 by 2853 px at 3x) and the host drew two panes side by side (288 and 579 pt wide); setting it back to 0 returned to one pane.
 - **Lesson:** to exercise the wide layout on iOS in a journey, unfold an iPhone Duo or use an iPad; rotating a standard iPhone does not change the size class.
 - **Skill:** supports and partly fills a gap in `duo-pattern/SKILL.md`, section "Drive capacity from width, not from the hinge" ("The open pose was not observed. Confirm it reports regular width before relying on it"), and `reflex-pattern/references/pane-navigation.md`, section "Record and verify". Proposed change: record that the open pose produced the two-pane layout on the iOS 27.2 simulator, with the caveat that the size class was inferred from layout; and name an unfolded Duo or an iPad as the wide iOS journey device.
+- **History:** 2026-11-28, the coordinating thread relayed the same finding as reported by the iOS thread; merged here, no change.
 
 ### Driving the iPhone Duo fold from a shared journey on a hosted simulator
 
@@ -272,7 +292,8 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Strength:** observed (the iOS thread read the driver packages' code and type declarations; the journey that uses the workaround passed); observed once (the element tree followed the inner display, read after a fixed 2.5 second wait rather than a settled fold).
 - **What happened:** `@e2e-dev/mobile` 0.12.5 exposes `device.fold('open' | 'closed')`, but `agent-device` 0.21.35's iOS interactor for the hosted simulator service does not implement `setFoldPose`; only the local macOS fold helper does. `@e2e-dev/limrun` 0.2.3 types `ios.model` as `'iphone' | 'ipad'` but forwards `'iphone-duo'` at runtime. The working journey passes the model with a type cast, finds the worker's device lease, and drives the hinge with the vendor's own client (`setHingeAngle(0 | 180)`), polling the fold state until the target display is active (see the next entry for the settle condition). After the fold, the vendor client's raw element tree read the inner display, although the simulator service's own agent skill (`limrun-inc/skills` 0.4.9) says accessibility commands do not automatically follow the inner display.
 - **Lesson:** check that the driver implements a capability on the host you will run, not just that the test API exposes it.
-- **Skill:** missing from `duo-pattern/SKILL.md`, section "Verify", and `duo-pattern/references/ios-fold-apis.md`, section "Simulator". Proposed change: note that `device.fold` is not implemented for hosted iOS simulators at these versions and describe the hinge-angle route; recheck on newer driver versions.
+- **Skill:** missing from `duo-pattern/SKILL.md`, section "Verify", and `duo-pattern/references/ios-fold-apis.md`, section "Simulator". Proposed change: note that `device.fold` is not implemented for hosted iOS simulators at these versions and describe the hinge-angle route; recheck on newer driver versions, since both workarounds (the type cast, and reading the e2e device pool's `E2E_AGENT_DEVICE_POOL_*` environment variables to find the lease) depend on driver internals an upgrade may break.
+- **History:** 2026-11-28, the coordinating thread confirmed both workarounds by reading the shared helper and config at the reviewed commit. Merged here.
 
 ### Wait for exactly one active Duo display after a fold
 
@@ -285,10 +306,11 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 ### The iPhone Duo reserves an 84 pt trailing safe area on iOS 27.2
 
 - **Date:** 2026-11-28
-- **Strength:** reported by the iOS thread; not yet checked against its output. The display sizes it gives match the screen sizes already recorded in `duo-pattern/references/ios-fold-apis.md`.
+- **Strength:** observed (the coordinating thread saw the system's camera and status pill on a trailing rail over the edge of the peeking page in screenshots of the closed Duo); reported (the 84 pt inset value and the display orientations, not yet checked against output). The display sizes match the screen sizes already recorded in `duo-pattern/references/ios-fold-apis.md`.
 - **What happened:** the closed outer display captured upright at 1398 by 2034 px (466 by 678 pt at 3x), and the open inner display at 2853 by 2007 px (951 by 669 pt), wider than tall, while the fold state reported `"orientation": "portrait"`. On both displays iOS 27.2 places the camera cutout, clock and status indicators along the right edge, reserving an 84 pt trailing safe-area inset. Standard safe-area layout keeps trailing controls clear of it, but a view moved with `.offset(x:)` towards the right edge, such as a page slid aside to peek, goes under the status pill.
 - **Lesson:** on the Duo, the trailing edge is not free space; a peeking pane or slide animation must respect the trailing safe area.
-- **Skill:** missing from `duo-pattern/references/ios-fold-apis.md`, section "Simulator", and `duo-pattern/SKILL.md`, section "Design rules the author states". Proposed change, once observed: record the trailing inset and that the open display is landscape-shaped.
+- **Skill:** missing from `duo-pattern/references/ios-fold-apis.md`, section "Simulator", and `duo-pattern/SKILL.md`, section "Design rules the author states". Proposed change: record that a peek or slide relying on the trailing edge collides with system chrome on this device; once the inset is observed, record its value and that the open display is landscape-shaped.
+- **History:** 2026-11-28, the collision with the peeking page upgraded from reported to observed in the coordinating thread's screenshots.
 
 ### Liquid Glass behind an availability check builds for an iOS 18 deployment target
 
@@ -349,6 +371,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Skill:** supports `reflex-pattern/references/typed-contracts.md`, section "Async, callbacks and ownership", and the troubleshooting row "Native values fail after a screen or arena closes". Proposed change: mention the non-idempotent `close()` once a test shows it.
 
 ## Toolchains and sandboxes
+
+### A fresh sandbox could not rerun the iOS journey: `zip` was missing
+
+- **Date:** 2026-11-28
+- **Strength:** observed by the coordinating thread.
+- **What happened:** the coordinator's first rerun of the iOS journey, in a fresh sandbox, failed before any test with `ENGINE_FAILURE (launch)`, "zip not found in PATH". The e2e Limrun provider (`@e2e-dev/limrun` 0.2.3) packs the iOS app with `zip`. Its README said so, but the project's sandbox setup script did not install it, so the worker's sandbox and the coordinator's differed.
+- **Lesson:** a check that a second machine cannot rerun is weaker evidence than it looks. Put every tool a check needs in the project's setup script, and treat the coordinator's rerun as the test of that script.
+- **Skill:** missing from `reflex-pattern/references/shared-tests.md`, section "CI and delivery", and `reflex-pattern/references/evidence-and-resumption.md`, section "Receipts". Proposed change: say that a receipt's `--environment` should be reproducible from the project's setup, and that a check passes only on a machine prepared by that setup.
 
 ### `swift test` in a hosted Xcode 27.1 sandbox needs `--build-system native`
 
