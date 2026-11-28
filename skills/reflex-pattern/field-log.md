@@ -316,6 +316,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Skill:** missing from `duo-pattern/references/ios-fold-apis.md`, section "Simulator", and `duo-pattern/SKILL.md`, section "Design rules the author states". Proposed change: record that a peek or slide relying on the trailing edge collides with system chrome on this device; once the inset is observed, record its value and that the open display is landscape-shaped.
 - **History:** 2026-11-28, the collision with the peeking page upgraded from reported to observed in the coordinating thread's screenshots.
 
+### Floating iPad windows put window controls over a custom top-leading button
+
+- **Date:** 2026-11-28
+- **Strength:** observed (the button's frame before and after the fix, from the element tree, and the overlap and its clearance in screenshots, all in the iOS thread's transcript); reported (the 66 pt inset value and the controls' bounds, which no output printed; 66 is the button's move from x 18 to x 84; and that the inset is 0 on iPhone, iPhone Duo and full-screen iPad windows: none of those was rerun with output after the fix). The change was not yet committed in the project when reported.
+- **What happened:** on an iPad Pro 11-inch (M4) simulator on iPadOS 27.2 (Xcode 27.1, iOS 18.0 deployment target), shrinking the app to a floating 375 by 814 pt window made iPadOS draw its window-controls capsule at the window's top-leading corner. With the navigation bar hidden for custom shell chrome, the sidebar toggle at x 18, y 38 sat underneath it, because the standard safe area reserved only the top 32 pt. The fix is a background `UIViewRepresentable` probe that, inside `if #available(iOS 26.0, *)`, compares `view.directionalEdgeInsets(for: .safeArea(cornerAdaptation: .horizontal))` with `view.directionalEdgeInsets(for: .safeArea())` and pads the header's leading edge by the difference. After it, the toggle sat at x 84, beside the controls.
+- **Lesson:** custom chrome that replaces the system bars inherits the system's job of avoiding window controls. On iPadOS 26 and later, inset top-corner controls by the corner-adapted safe area, not the plain one.
+- **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, section "Design rules", and related to the entry on chrome replacement dropping controls. Proposed change, once the zero inset on phones is observed: note that hosts drawing their own pane headers must use the corner-adapted safe area on iPadOS 26 and later.
+
 ### Liquid Glass behind an availability check builds for an iOS 18 deployment target
 
 - **Date:** 2026-11-28
