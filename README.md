@@ -1,6 +1,6 @@
 # Agent skills
 
-Reusable agent skills for native application architecture and production operations.
+Reusable agent skills for native application architecture, interface design and production operations.
 
 ## Install
 
@@ -30,11 +30,18 @@ To install the Duo pattern skill for folding-iPhone layouts:
 npx skills add ivanvanderbyl/skills --skill duo-pattern
 ```
 
+To install the interface design skill for pill-button spacing:
+
+```sh
+npx skills add ivanvanderbyl/skills --skill designing-interfaces
+```
+
 ## Skills
 
 | Skill | Use it to |
 | --- | --- |
 | [duo-pattern](skills/duo-pattern/SKILL.md) | Lay out and navigate an app for iPhone Duo as a window over an ordered path of panes, so folding keeps the pane the user was on, with a tested Swift state owner and motion values fitted to the reference clip. |
+| [designing-interfaces](skills/designing-interfaces/SKILL.md) | Space pill-shaped buttons, chips, tags and badges so a label keeps its padding against a round end and an icon sits concentric with it, using CSS formulas measured in a browser. |
 | [reflex-pattern](skills/reflex-pattern/SKILL.md) | Design, build, migrate or continue Swift/Android apps, and optionally a web app, with typed core contracts, native persistence adapters, external APIs, offline/online sync, shared tests and resumable project state. |
 | [post-deploy-watch](skills/post-deploy-watch/SKILL.md) | Discover recent merges, verify production exposure, and run a dedicated watch for each PR for at least two complete business dates. |
 
@@ -63,6 +70,17 @@ $duo-pattern review this fold recording against the pattern
 The skill encodes one rule: the app is a path of panes from general to specific, the closed device shows the last pane, the open device shows the last two, and a fold changes how many panes fit without changing which pane is last. `assets/PaneWindow.swift` implements that rule as a value type, and `assets/PaneWindowTests.swift` checks it against each clip in the Claude for iPhone Duo team's thread.
 
 The motion values come from a frame-by-frame fit of an explainer animation, not from a device. The fold APIs are listed by name from the iOS 27.3 SDK; only the closed pose was run on the simulator.
+
+## Space a pill button
+
+```text
+$designing-interfaces fix the padding and icon alignment of this pill button
+$designing-interfaces review these chips and tags against the pill rules
+```
+
+The skill holds design rules as reference files, one per component. Its first reference covers pill-shaped controls: a label gets an extra margin of the end's radius times `1 - π/4`, which is the width the round end takes from it, and an icon gets a negative margin that leaves it the same distance from the top, bottom and end.
+
+The rules come from a written summary of a video, not from the video. The computed positions were measured in Chromium 157 for five arrangements of icon and label, in both text directions. The icon-to-label gap formula is the source's and was not checked by eye.
 
 ## Start a watch
 
