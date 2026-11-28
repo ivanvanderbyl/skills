@@ -666,7 +666,40 @@ These entries began with a read-only research pass, on 2026-11-28, into adopting
 - **What happened:** the chat library's Swift core identifies Markdown blocks by line and column, so the web's port must too. The web thread rejected `marked` 17.0.6 (11.75 kB gzipped), whose lexer emits no source positions, and proposed `mdast-util-from-markdown` 2.0.3 with the GitHub-flavoured extensions from the micromark family (21.05 kB gzipped).
 - **Lesson:** when porting a core that addresses content by position, choose the port's parser for the identity it must reproduce, not for size; a smaller parser that cannot give the same identifiers forces a second scheme.
 - **Skill:** missing from `reflex-pattern/references/web-target.md` and `reflex-pattern/references/rich-content.md`, section "Markdown". Proposed change, once a port has run on it: add that a ported Markdown path needs source positions matching the core's block identity.
-- **History:** 2026-11-28, a related footgun in the same port (observed in source, not run): the port maps only the block kinds it knows, and returned an empty list for `definition` and `footnoteDefinition` nodes. With the GitHub-flavoured footnote extension on, a reply line such as `[^1]: ...` parses as a footnote definition, so that text would vanish from the rendered reply. The web thread's report names the case; no parse was run to show it, and what the Swift core's parser does with the same line had not been checked when reported. Lesson added: any node kind a port does not map falls back to visible text, and a port enables only the parser extensions the original enables.
+- **History:** 2026-11-28, a related footgun in the same port (observed in source, not run): the port maps only the block kinds it knows, and returned an empty list for `definition` and `footnoteDefinition` nodes. With the GitHub-flavoured footnote extension on, a reply line such as `[^1]: ...` parses as a footnote definition, so that text would vanish from the rendered reply. The web thread's report names the case; no parse was run to show it, and what the Swift core's parser does with the same line had not been checked when reported. Lesson added: any node kind a port does not map falls back to visible text, and a port enables only the parser extensions the original enables. 2026-11-28, the footnote case was settled by matching the reference rather than mapping the node (observed: the coordinating thread's probe at the web branch's commit parsed `Cash stays positive[^1].` followed by `[^1]: Your buffer.` into two plain paragraphs). Passing `{ disable: { null: ['gfmFootnoteDefinition', 'gfmFootnoteCall', 'gfmPotentialFootnoteCall'] } }` beside `gfm()` turns micromark's footnote syntax off with no extra package. See the next entry for why the reference has no footnotes at all.
+
+
+### A Markdown port must copy the reference parser's options, not its name
+
+- **Date:** 2026-11-28
+- **Strength:** observed (the autolink output, in the coordinating thread's probe at the web branch's commit; the Swift parser's defaults, read by the coordinating thread in its source at the pinned commit); suspected (that `gfmFromMarkdown()`'s tree transform is what adds the links: neither its source nor a parse without it was checked; and that the Swift app renders differently from the port on a device, since no Swift code ran).
+- **What happened:** the web port of the chat library's streamed Markdown uses `mdast-util-from-markdown` with `micromark-extension-gfm`. The web thread disabled micromark's `wwwAutolink`, `protocolAutolink` and `emailAutolink` constructs and reported autolinks as off, having checked only the options. The coordinating thread's probe then parsed `Visit www.example.com now.` into a link to `http://www.example.com/`, and email and `https://` inputs became links too. Separately, the Swift core's parser, `swift-markdown` 0.7.3, sets cmark's smart punctuation (`CMARK_OPT_SMART`) unless `.disableSmartOpts` is passed, and attaches only the table, strikethrough and task list extensions: no footnotes and no autolinks. A port configured as "GFM" from the library's description differs from it in three ways at once.
+- **Lesson:** read the reference parser's default options and attached extensions in its source at the pinned version, then test each feature the port must exclude with an input, at the output a user sees. Options passed to one layer of a parser stack say nothing about what another layer adds.
+- **Skill:** missing from `reflex-pattern/references/web-target.md` and `reflex-pattern/references/rich-content.md`, section "Markdown". Proposed change, once the port matches on all three points: add that a ported Markdown path is configured from the reference parser's source and checked with one input per included and excluded extension, including smart punctuation.
+
+### A reduced-motion setting can make a streamed sample instant for tests
+
+- **Date:** 2026-11-28
+- **Strength:** observed (the four web journeys passed in the coordinating thread's rerun); reported (the zero-delay ticks under reduced motion, and the run times, from 925 ms to 1.48 s per journey: the coordinator did not read that code, and its rerun did not capture durations).
+- **What happened:** the web's sample responder streams the reply's chunks on a timer, with zero-delay ticks when `prefers-reduced-motion: reduce` matches. The journeys run with reduced motion, so they need no fixed waits and still pass through every per-chunk state.
+- **Lesson:** drive a streaming fixture's pace from a setting the product already honours, such as reduced motion, rather than a test-only switch; the journey then exercises the same state transitions as a user, quickly.
+- **Skill:** supports `reflex-pattern/references/shared-tests.md`, section "Headless behaviour journeys" (deterministic time, no sleeps). Proposed change: name reduced motion as one way to make a streamed fixture deterministic on the web, once a native target has used the same route.
+
+### Partial Markdown shows raw while it streams
+
+- **Date:** 2026-11-28
+- **Strength:** observed (the coordinating thread saw the unfinished construct in the web thread's captures; the exact string is from the worker's caption); unknown on iOS, where the chat library's own reveal animation runs and the web does not port it.
+- **What happened:** the web port parses and renders each partial string as it streams, so an unfinished construct such as an opening bold marker with half a number after it shows as raw text until the closing marker arrives.
+- **Lesson:** a streaming renderer needs a rule for unfinished constructs (hold back the open marker, or render it optimistically), and the rule must match across targets. Compare a mid-stream frame on every target, not only the settled text.
+- **Skill:** missing from `reflex-pattern/references/motion-and-input.md` (streaming text). Proposed change, once iOS is compared: add that parity for streamed rich text includes how unfinished constructs show mid-stream.
+
+### Lazy-loading the parser kept other routes' bundles flat
+
+- **Date:** 2026-11-28
+- **Strength:** reported by the web thread; the coordinating thread rebuilt without remeasuring.
+- **What happened:** loading the conversation screen lazily and importing the Markdown parser dynamically left the other routes' static JavaScript within 1 kB gzipped of before (one route grew 0.81 kB, another shrank 1.95 kB), with the parser in its own chunk of about 24.7 kB gzipped.
+- **Lesson:** a heavy dependency used by one screen goes in that screen's chunk; ask for sizes per route before and after, as with the pane shell's registration (see the Solid 2 entry).
+- **Skill:** related to `reflex-pattern/references/web-target.md`, section "Size and build time". Proposed change: none until measured by a second machine.
 
 ## Framework notes outside the skills' scope
 
