@@ -30,7 +30,7 @@ To install the Duo pattern skill for folding-iPhone layouts:
 npx skills add ivanvanderbyl/skills --skill duo-pattern
 ```
 
-To install the interface design skill for pill-shaped controls:
+To install the interface design skill for pill-shaped controls and prompt inputs:
 
 ```sh
 npx skills add ivanvanderbyl/skills --skill designing-interfaces
@@ -41,7 +41,7 @@ npx skills add ivanvanderbyl/skills --skill designing-interfaces
 | Skill | Use it to |
 | --- | --- |
 | [duo-pattern](skills/duo-pattern/SKILL.md) | Lay out and navigate an app for iPhone Duo as a window over an ordered path of panes, so folding keeps the pane the user was on, with a tested Swift state owner and motion values fitted to the reference clip. |
-| [designing-interfaces](skills/designing-interfaces/SKILL.md) | Space pill-shaped buttons, chips, tags, badges, outlined labels and suggested-prompt buttons so a label keeps its padding against a round end and an icon sits concentric with it, using CSS formulas measured in a browser. The rules apply to every web pill and to custom-drawn pills on iOS and Android. |
+| [designing-interfaces](skills/designing-interfaces/SKILL.md) | Space pill-shaped buttons, chips, tags, badges, outlined labels and suggested-prompt buttons so a label keeps its padding against a round end and an icon sits concentric with it, using CSS formulas measured in a browser. The rules apply to every web pill and to custom-drawn pills on iOS and Android. Lay out a chat prompt input as a pill that grows into a two-row panel with a capped, scrolling editor. |
 | [reflex-pattern](skills/reflex-pattern/SKILL.md) | Design, build, migrate or continue Swift/Android apps, and optionally a web app, with typed core contracts, native persistence adapters, external APIs, offline/online sync, shared tests and resumable project state. |
 | [post-deploy-watch](skills/post-deploy-watch/SKILL.md) | Discover recent merges, verify production exposure, and run a dedicated watch for each PR for at least two complete business dates. |
 
@@ -85,6 +85,17 @@ The skill holds design rules as reference files, one per component. Its first re
 On the web the rules apply to every pill. On iOS and Android a system control that draws its own capsule keeps its default spacing, and the rules apply to a pill the project draws itself.
 
 The rules come from a written summary of a video, not from the video. The computed positions were measured in Chromium 157 for five arrangements of icon and label, in both text directions. The icon-to-label gap formula is the source's and was not checked by eye. Nothing was measured on iOS or Android.
+
+## Lay out a prompt input
+
+```text
+$designing-interfaces build the message field for this chat
+$designing-interfaces review this prompt input against the rules
+```
+
+The same skill has a reference for the message field of a chat or AI interface. On one line the field is a pill with Attach and Send inside it. When the text wraps, the editor takes a full upper row and the two controls move to a lower row. The text region stops growing at a cap and scrolls, so the controls stay visible. Stop takes Send's place while a reply runs.
+
+The rules and reference sizes come from a written measurement guide for one production web prompt input. The reference's own CSS and script are a separate minimal implementation, and its layout was measured in Chromium 157 at two widths. Keyboard handling, Stop, attachments and focus rings were not run on it, and nothing was checked with a phone keyboard or on iOS or Android.
 
 ## Start a watch
 

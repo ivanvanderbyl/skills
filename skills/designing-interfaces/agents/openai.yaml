@@ -1,4 +1,4 @@
 interface:
   display_name: "Designing Interfaces"
-  short_description: "Space pill-shaped controls so labels and icons look centred"
+  short_description: "Space pill-shaped controls and lay out chat prompt inputs"
   default_prompt: "Use $designing-interfaces to fix the label padding and icon alignment of this pill-shaped control."
