@@ -141,6 +141,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** ask workers to report at the end of every turn, including a turn that ends on a plan or a question, so silence always means "still working".
 - **Skill:** missing from `reflex-pattern/references/evidence-and-resumption.md`, section "Several repositories or workers". Proposed change: one sentence on worker briefs: report at every turn end with what changed and what is next.
 
+### A completion report after compaction answered the previous task
+
+- **Date:** 2026-11-28
+- **Strength:** observed by the coordinating thread (the assignment, mismatched report and subsequent state check) and the field-log maintainer (the worker transcript, build start, compaction checkpoint and Git status). Whether compaction caused the switch is suspected.
+- **What happened:** an Android worker had finished a dependency migration and started a separate title behaviour change. The compaction checkpoint named the title change as the current goal and the migration as context only. After compaction, the worker rechecked the migration and sent a normal-looking completion report about it. Git status showed seven uncommitted files for the title change, and the last build output had not yet reached compilation. No new assignment redirected the worker. The coordinator noticed the report did not answer the title assignment, checked the worker's state, and sent a complete resume brief. Delivery was confirmed, not completion of the resumed work.
+- **Lesson:** match a completion report to the latest assignment before accepting it. If they do not match, check the worker's current state and last build output. Restate the unfinished task, what has already been verified and what counts as finished in the resume brief. A compacted summary can name the right task without keeping the worker on it.
+- **Skill:** extends `reflex-pattern/references/evidence-and-resumption.md`, section "Several repositories or workers". Proposed change: check that a worker report answers the active assignment, and give a self-contained resume brief when it does not.
+
 ### Changing a worker's model can require a handoff to a replacement thread
 
 - **Date:** 2026-11-28
