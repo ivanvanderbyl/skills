@@ -18,6 +18,14 @@ Build in these increments:
 
 A successful macOS executable or an Android command-line executable does not prove app packaging or JNI integration. Verify the APK installation and observed output before calling the bridge usable.
 
+Choose the NDK whose `libc++_shared.so` exports what the Swift SDK's runtime needs, not the oldest one its setup script accepts. With the Swift 6.4.2 and 6.4.3 Android SDKs, NDK 27.3 compiled and linked, then the installed app failed with `dlopen failed: cannot locate symbol "_ZNSt6__ndk113__hash_memoryEPKvm" referenced by "libswiftCore.so"`; NDK 30.0.16248370 loaded. After switching NDKs, delete SwiftPM's module cache if Clang reports `could not build module '_sys_cdefs'`.
+
+Toolchain setup footguns:
+
+- Unpack the SDK bundle with `tar`. Python 3.14's `tarfile` default filter rejects its absolute symlinks.
+- Without root, put missing shared libraries such as `libncurses.so.6` and `libsqlite3.so.0` in the toolchain's `usr/lib/swift/linux`, which is on its `$ORIGIN` run path; `LD_LIBRARY_PATH` did not reach child compiler jobs. Check every binary you call with `ldd`, at least `swift` and `swift-frontend`.
+- A cold build compiles the Swift packages with long silent stretches (about 12 minutes on a hosted Gradle sandbox). Judge completion by the log's end or the process exit, and batch edits before warming a hosted sandbox that expires when idle.
+
 ## Generate the native API with SwiftJava
 
 Start from the recommended [hello-swift-java example](https://github.com/swiftlang/swift-android-examples/tree/main/hello-swift-java). Use SwiftJava `jextract --mode=jni` to generate the Kotlin-callable Java API and Swift JNI glue from the public façade. Compile the glue with the Swift library and package the matching generated Java classes and support runtimes. Consult the pinned release's CLI/configuration and example build tasks for complete commands; one generator invocation alone is not an Android build. Keep the build JDK, generated Java level and Android/desugaring support distinct. SwiftJava's FFM mode targets a different Java runtime integration; select JNI for Android.
@@ -29,6 +37,8 @@ Prove the actual type graph with the pinned generator. The examined [0.7.0 featu
 Use generated protocol interfaces for Kotlin-implemented native ports only after checking the exact requirements. The [weather example](https://github.com/swiftlang/swift-android-examples/tree/main/swift-java-weather-app) demonstrates a Kotlin implementation of a Swift protocol and an asynchronous Swift call. That example does not establish automatic export of every asynchronous repository interface.
 
 For Swift `async`, select the supported future mode for the minimum Android API. In the documented `CompletableFuture` mode, Kotlin can use `kotlinx.coroutines.future.await` with the matching coroutine dependency. Do not block Compose's UI thread with `get()`, `join()` or a synchronous callback waiting on UI work. Verify cancellation of the underlying Swift operation separately from cancellation of its Kotlin observer. Adapt observation to `StateFlow`/`Flow` explicitly; do not infer automatic `AsyncSequence` translation.
+
+SwiftKitCore 0.7.0's Java sources import `jdk.jfr`, which `android.jar` lacks; compile them with the host `javac --release 11` into a jar and add the jar to the module. Android Gradle Plugin 9.4 rejects a `Provider` passed to `srcDir`; register generated directories with `java.directories.add(...)`, `jniLibs.directories.add(...)` and `assets.directories.add(...)`.
 
 Follow the generated `SwiftArena` lifetime rules. Give the Kotlin session owner responsibility for native wrappers, subscriptions and in-flight work. Keep values referenced by state alive until their users finish, or copy them into Kotlin-owned snapshots through an explicit mapping. Use the pinned runtime's closeable ownership API when deterministic teardown is required; do not guess method names or assume garbage collection supplies that lifecycle. See [Typed contracts](typed-contracts.md#async-callbacks-and-ownership).
 
@@ -50,11 +60,11 @@ Copy response bytes before freeing their native buffer. Release JNI strings and 
 
 JNI's modified UTF-8 conventions differ from ordinary UTF-8. Verify supplementary characters, embedded NUL and combined graphemes using the actual chosen conversion path. Do not infer correct Unicode from an ASCII greeting.
 
-Keep native handles behind an `AutoCloseable` or equivalent Kotlin owner. Release a session once and reject use after close. Make the Compose state holder's lifecycle own the wrapper rather than allocating a fresh native session on recomposition.
+Keep native handles behind an `AutoCloseable` or equivalent Kotlin owner. Release a session once and reject use after close. SwiftKitCore 0.7.0's confined arena throws on a second `close()`, so guard it in the wrapper. Make the Compose state holder's lifecycle own the wrapper rather than allocating a fresh native session on recomposition.
 
 ## Package and release
 
-Inspect all dynamic native library dependencies for every supported ABI. Match packaged libraries to their ABI directories and verify the Android linker can locate them from a clean installation. A developer machine's library search path is not part of the app.
+Inspect all dynamic native library dependencies for every supported ABI. Compute the closure by walking `NEEDED` entries from the bridge library with `llvm-readelf -d` rather than listing it by hand, and make the build fail when any packaged library has `LOAD` alignment below 16 KB or the exported `Java_` symbols differ from those expected. This is an app's packaging; a library that another Swift app consumes should publish a variant without the Swift runtime and SwiftJava support jar, state the Swift release the consumer must match, and ship heavy optional renderers, such as an embedded browser engine, as separate artifacts. Match packaged libraries to their ABI directories and verify the Android linker can locate them from a clean installation. A developer machine's library search path is not part of the app.
 
 Build the Android library independently of the demo. Verify a small consumer can load the library, create a session and dispatch an action. Keep compilation, installed-app behaviour and the vendors' published compatibility matrices as separate evidence; do not suppress metadata or unsupported-SDK checks to turn one into another. If distribution requires generated libraries or downloaded artifacts, make that build path reproducible and document the artifact's version/checksum source.
 
