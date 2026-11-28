@@ -37,7 +37,7 @@ Rules the script enforces, so plan for them:
 ## Keep every surface one product
 
 - One acceptance result per work item, shared by every target. A target that cannot meet it gets a recorded decision, not a quieter test.
-- One source for each shared fact: user-visible strings, accessibility identifiers, design tokens, fixtures and journey tests. Targets consume or generate from that source. Record where each lives in `.reflex/product.md`.
+- One source for each shared fact: user-visible strings, accessibility identifiers, design tokens, icons (by a symbolic name each target maps), the sample data hosts show before real data loads, fixtures and journey tests. Targets consume or generate from that source. Record where each lives in `.reflex/product.md`.
 - Every façade (Swift API, SwiftJava, web) maps the same core types, so a new core action fails to compile in each façade until it is mapped.
 - Report each target's state separately, in the script's words: `passed`, `failed`, `blocked`, `stale`, `not-run` or `waived`. Never summarize a mixed row as done.
 
@@ -52,7 +52,7 @@ Use these defaults when the project has no established equivalent:
 - Native interop: SwiftJava-generated Java wrappers and JNI bindings called directly from Kotlin. No Protobuf or JSON dispatcher for ordinary core calls.
 - Apple persistence: SwiftData, Core Data or the existing store behind a native repository adapter.
 - Android persistence: Room or the existing store behind the same semantic repository contract.
-- Web, only when requested: the core compiled to WebAssembly behind a BridgeJS façade, with persistence and network as TypeScript adapters.
+- Web, only when requested: the core compiled to WebAssembly behind a BridgeJS façade, with persistence and network as TypeScript adapters. When a size budget rules out the module, a tested TypeScript port of the state owner the web needs, as a recorded decision.
 - External services: one declared owner per operation, either portable Swift transport or a native host adapter.
 - Sync: per-feature online-only, cached-read or durable queued-write policy, with one coordinator and native scheduling.
 - Navigation, when any target can show two screens side by side: the core owns one window over an ordered path of panes, and each host reports only its width.
