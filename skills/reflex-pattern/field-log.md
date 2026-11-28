@@ -117,6 +117,8 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** put shared definitions on the common base before sibling branches diverge. If work has already split, import the existing definitions before allocating another item or decision. Explain any records-only change that travels with an otherwise unrelated pull request. A clean textual merge is not enough if the same ID means two things.
 - **Skill:** extends `reflex-pattern/references/evidence-and-resumption.md`, section "Several repositories or workers". Proposed change: centralise ID allocation across sibling branches, not just receipt recording.
 
+- **History:** 2026-11-28, a long-lived documentation branch hand-numbered two decisions. The base branch later assigned those numbers to different decisions, and already-merged prose used one number for the original meaning (observed by the coordinating thread in the merge and document evidence). The refreshed documentation branch dropped its `.reflex/` edits and cited the originating issue. The coordinator used the state script to record the decisions with fresh numbers, quoting the owner's words and citing the source pull request. Those records were pushed on the work branch; landing on the base was not verified. Lesson added: have the coordinator allocate decision IDs through the helper. Until a record lands on the base branch, refer to it in other prose by who made the decision and where, not by a provisional number.
+
 ### A shared journey listed in every target's globs makes unrelated passes go stale
 
 - **Date:** 2026-11-28
@@ -446,6 +448,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** keep engine-specific fixtures inside per-platform helpers; the shared journey touches only fixtures every engine provides.
 - **Skill:** missing from `reflex-pattern/references/web-target.md`, section "Shared journeys", and `reflex-pattern/references/shared-tests.md`, section "Shared e2e mobile journeys". Proposed change: one sentence on this, next to the `platforms` scoping.
 - **History:** 2026-11-28, contradicted by later `e2e` releases. With `e2e` 0.25.0, collection failed for every shared journey: `test "..." must destructure its first parameter, as in ({ app, screen }) => {}; it takes "fixtures". e2e sets up only the fixtures a function names there` (observed in the Android thread's output). Reading 0.25.0's source, the Android thread also found that naming a web-only fixture on a mobile target, or the reverse, is rejected (suspected: not seen in output). So the pattern in this entry, passing the whole fixture object to per-platform helpers, works up to 0.23.1 and must be restructured for 0.25.0; `e2e` 0.24.0 was never run, because the project failed to type-check against it first. How to share one journey across web and mobile targets on 0.25.0 is not yet known.
+
+### An exact preview hostname needs its own deployment and sign-in checks
+
+- **Date:** 2026-11-28
+- **Strength:** observed by the preview thread and checked by the field-log maintainer (the routing baseline, CLI source, deploy guard and CORS probe); suspected for live hostname coexistence, name precedence and signed-in data access.
+- **What happened:** a real app proposed an exact Cloudflare Worker Custom Domain for a second web app under a parent serving another Worker's named branch previews. The exact hostname would serve the second Worker's active deployment, not a per-branch Preview. The live checks ran before cutover: the proposed name and an existing sibling both redirected to Access, which did not identify the Worker behind it. No exact binding or precedence over a future same-name branch preview was verified. The installed Wrangler 4.166.0 source set DNS and origin override flags when stdout was not a terminal. No live override was attempted. A tested deploy guard refused that non-interactive path; an interactive dry run passed. An API probe simulating the browser's preflight returned 405 without CORS allow headers. Reusing production sign-in and API configuration raised a risk of production sessions and data; no signed-in run or same-origin proxy was tested.
+- **Lesson:** choose the preview's sign-in instance and API environment before choosing its hostname. Verify routing, Access and TLS after cutover, including a sibling preview. Refuse unattended custom-domain changes when the pinned deploy tool would override conflicts. Test browser CORS separately from token-origin validation. If direct authenticated requests are not permitted, verify a same-origin proxy preserves streaming before relying on it.
+- **Skill:** related to `reflex-pattern/references/web-target.md`, section "What to verify before claiming the web target". Keep vendor routing and CLI details in the field log; no claim of a deployed preview or working sign-in.
 
 ## iOS and the iPhone Duo simulator
 
@@ -787,6 +797,14 @@ These entries began with a read-only research pass, on 2026-11-28, into adopting
 - **What happened:** an upgrade thread compared the upstream Protocol Buffer files for the web channel at the two dependency tags. Their Git blob IDs matched. Regenerating the TypeScript client with its original generator version produced byte-identical output. Regenerating two Swift client files added file operations, attachment fields and event types already present in the unchanged schemas. The Swift diff exposed stale generated code, not a change to the compared wire contract. The comparison did not cover every channel or runtime behaviour.
 - **Lesson:** compare the upstream schemas at the old and new pins before reading generated client diffs. Regenerate with the same generator versions where possible. Report compatibility only for the surfaces compared and distinguish stale generated code from changed wire definitions.
 - **Skill:** supports `reflex-pattern/references/typed-contracts.md`, section "Build compatibility and migration". Proposed change: distinguish schema changes, generator changes and stale checked-in output when upgrading a dependency that generates clients.
+
+### A successful write event did not prove a usable session read
+
+- **Date:** 2026-11-28
+- **Strength:** observed by the backend thread and checked by the field-log maintainer in the failing test output. The cause was traced in source; a fix was not verified.
+- **What happened:** a scripted model drove a real Postgres database, job queue, API and worker. The test received one conversation-naming event on the first turn, but the single-session and list-session reads both returned an empty name after each of two committed turns. The backend thread traced the missing name to the upstream database read views; the response mapper already copied the name when present. The thread kept the regression test intact and failing and did not commit or push the local naming integration. Neither an upstream fix nor a local workaround was adopted.
+- **Lesson:** before briefing hosts on an upstream feature, run one real-infrastructure test that writes the data and then reads it through the same API the hosts will use. Check both live delivery and the read after commit where both matter. Preserve the failing assertion if the dependency blocks the round trip rather than weakening it to accept the write alone.
+- **Skill:** extends `reflex-pattern/references/shared-tests.md`, section "Serialized API and storage compatibility". Proposed change: require a write-to-client-read check for a shared feature that depends on an upstream persistence contract.
 
 ### Live agent previews are not recorded transcript messages
 
