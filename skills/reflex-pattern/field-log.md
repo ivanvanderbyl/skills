@@ -1,0 +1,377 @@
+# Reflex field log
+
+A running record of what happened when the `reflex-pattern` and `duo-pattern` skills were used on real projects: design decisions and why they were made, things that worked, and footguns and how they were avoided. Each entry is written so that a later project can reuse it without knowing the project it came from.
+
+This file is not guidance. `SKILL.md` does not link to it, so an agent applying the skill never loads it. Read it when you maintain the skills: it says, entry by entry, which part of a skill the evidence supports, contradicts or is missing from, and what change it would justify. Changes to the skills themselves are made separately, after review.
+
+## How to read an entry
+
+Every entry has the same fields:
+
+- **Date:** when it happened (UTC dates; several threads ran across midnight in New Zealand).
+- **Strength:** one of the three words below.
+- **What happened:** the event, with the environment and versions where they matter.
+- **Lesson:** the general point a later project can use.
+- **Skill:** the file and section the entry bears on, whether it supports, contradicts or is missing from it, and the change it would justify.
+- **History:** present when a later observation confirmed, changed or corrected the entry.
+
+Strength uses exactly these words:
+
+- **observed:** a command ran and its output was read. The entry says who read it: the reporting thread, the coordinating thread, or the maintainer of this log rerunning it or finding the output in the thread's transcript.
+- **reported:** a thread said so and nobody checked. A thread's own summary counts as reported until its output has been seen.
+- **suspected:** a risk that nobody has hit yet, inferred from how the tools or the skill work.
+
+An entry can carry two strengths when its parts differ, such as an observed failure with a suspected cause. The skill says to promote only decisions supported by vendor contracts or observed behaviour, so only observed entries, or reported ones backed by a cited vendor document, should change a skill's guidance.
+
+## Projects
+
+### A real app (from 2026-11-27)
+
+A product with iOS, Android and web apps built on one Swift core with the `reflex-pattern` skill, with pane navigation from `duo-pattern`. The work was split across a coordinating thread and one coding thread each for the core, iOS, Android and web, each on its own branch. The skills in use were the copies at commit `d14ba487f679c235c318a2dc2ac87ba8be48c562` of this repository, after a stale vendored copy was replaced (see the entry on vendored copies). Every entry below comes from this project unless it names another.
+
+## Project state and the helper
+
+### A vendored copy of the skill went stale without anyone noticing
+
+- **Date:** 2026-11-27
+- **Strength:** observed. The coordinating thread compared the project's vendored copy with this repository at `d14ba48` using `diff -rq`. The maintainer of this log confirmed from this repository's history that the missing pieces arrived together on 2026-11-12, so the copy predates commit `e3d8b8b`.
+- **What happened:** the project had copied `reflex-pattern` into its own `.agents/skills/` at an earlier revision. That copy had no `references/pane-navigation.md`, no `references/web-target.md` and no ledger in `reflex_state.py`. Three decisions about navigation and split views were made and built on the web before the pane guideline was seen, and had to be reconciled afterwards. The project's `skills-lock.json` listed another skill but had no entry for this one, so nothing recorded which revision the copy came from.
+- **Lesson:** a vendored skill needs a recorded source revision, and a run should be able to tell that a newer one exists. Without it, an agent follows old guidance with full confidence.
+- **Skill:** missing from `reflex-pattern/references/evidence-and-resumption.md`, section "The run loop", step 3 (reconcile the report with the branch and tools). Proposed change: have `reflex_state.py next` print the helper's own revision or date and store it in `manifest.json` on `init` and `migrate`, so a run sees when the recorded revision differs from the copy it is running; and tell projects to install with a tool that writes a lock entry, or to record the revision in the project's guidance file.
+
+### `migrate` keeps old decision headings that the schema 2 helper cannot count
+
+- **Date:** 2026-11-27
+- **Strength:** observed. The coordinating thread hit it in the project. The maintainer of this log reproduced it at `d14ba48` with a schema 1 project made by the helper from commit `e99165e`: after `migrate`, two decisions headed `## D1 · Old one` and `## D2 · Old two` were ignored and `decide` returned `"id": "D-001"`.
+- **What happened:** `reflex_state.py migrate` took schema 1 state to schema 2 and kept every record. The project's eight decisions were headed `## D1 · Title` to `## D8 · Title`, which met the schema 1 guidance ("Give each material decision a stable ID", with no format given; the schema 1 helper had no `decide` command). The schema 2 helper counts only headings of the form `## D-NNN · Title`, so it reported no existing decisions and would have numbered the next one `D-001`, a second D-001 beside the old D1. The coordinating thread renamed the eight headings by hand and added a note mapping the old names to the new ones.
+- **Lesson:** a migration that keeps records must also make them visible to the new reader, or refuse and say why. A silent "kept" is worse than a refusal.
+- **Skill:** missing from `reflex-pattern/references/evidence-and-resumption.md`, section "Adopting existing records" (which states the `## D-NNN · Title` rule only for adopted documents) and the `legacy` phase in "The run loop". Proposed change: in `reflex_state.py migrate`, detect decision headings that do not match `## D-\d+ · ` and either rewrite them to `D-NNN` with a mapping note or refuse with the list; mention this in the `legacy` phase description.
+
+### Workers save evidence to an incoming folder; only the coordinator writes state
+
+- **Date:** 2026-11-27 to 2026-11-28
+- **Strength:** observed by the coordinating thread, which read each saved file and recorded the receipts.
+- **What happened:** the rule that one coordinator runs `start`, `receipt` and `finish` while workers only report worked with this convention: a coding thread saves the raw output of its final check to `.reflex/evidence/incoming/<item>-<target>-<kind>.txt` and touches nothing else under `.reflex/`. The coordinator reads it, moves it into its own run's evidence directory and records the receipt on a branch that contains the worker's sources. Before this convention, a coding thread briefed from the older skill opened its own run record, which had to be deleted.
+- **Lesson:** give workers one place to drop evidence and a file-name pattern, and say in their brief that everything else under the state directory is the coordinator's.
+- **Skill:** supports and extends `reflex-pattern/references/evidence-and-resumption.md`, section "Several repositories or workers", which says workers "save evidence files and report results" but not where. Proposed change: name the incoming path and pattern there.
+
+### A coordinator can rerun a worker's web journey before recording it
+
+- **Date:** 2026-11-28
+- **Strength:** observed by the coordinating thread.
+- **What happened:** the coordinator reran `e2e run --target web tests/shell.e2e.ts` (`e2e` 0.22.0, `@e2e-dev/web` 0.15.4) on a fresh Linux machine that had never run it. The engine downloaded its own headless Chromium, the target's start command built and served the app, and 1 test passed in 1.4 seconds, about 8 seconds in all. The coordinator recorded its own run's output as the receipt's evidence and kept the worker's output beside it.
+- **Lesson:** where a check is cheap and needs no hosted device, the coordinator should run it itself rather than trust a worker's file. Native journeys that need a hosted simulator or emulator still depend on the worker's evidence.
+- **Skill:** supports `reflex-pattern/references/evidence-and-resumption.md`, section "Limits of the helper" ("Read the actual output before recording a pass"). Proposed change: add to "Several repositories or workers" that the coordinator reruns checks it can run cheaply and keeps both outputs.
+
+### Defining shared identifiers in the core cleared most of the first attention list
+
+- **Date:** 2026-11-27
+- **Strength:** observed by the coordinating thread from `reflex_state.py next` output before and after.
+- **What happened:** after the core defined the shared accessibility identifiers and its unit check was recorded, the helper's attention list for the first work item fell from 29 entries to 4. Most of the 29 were `identifier-missing` reports, one per identifier per UI target, which the rule "an identifier counts if it appears in the target's sources or the core's" cleared in one step.
+- **Lesson:** define the shared names and identifiers in the core first. Until then the attention list is mostly noise that hides the entries that matter.
+- **Skill:** supports `reflex-pattern/references/evidence-and-resumption.md`, section "Targets and work items" (`--ui-id`). Proposed change: say there that the first core change for a new item should define its `--ui-id` values.
+
+### Choices the pane guideline leaves to the project were settled as assumptions, then confirmed
+
+- **Date:** 2026-11-27
+- **Strength:** observed by the coordinating thread: the decisions are in the project's records with `--authority assumption`, and the helper cleared them after `decide --confirms` with the owner's words.
+- **What happened:** applying `pane-navigation.md` to a design that already existed forced four choices the skill does not make for a project:
+  1. the path of panes for this product;
+  2. whether a wide desktop window may show three panes (the existing web design showed a sidebar, a list and its details; the owner chose two at most);
+  3. whether the web app loads the Swift core as WebAssembly or ports the pane window to TypeScript (the owner chose the port, because the app exists to measure load time and the skill's measured module was about 1.4 MB gzipped);
+  4. where shared names live.
+
+  The coordinator recorded each as an assumption, and the owner confirmed all four in one message.
+- **Lesson:** batching open design choices as assumptions and asking for one confirmation worked well; the helper's `next` kept them visible until confirmed.
+- **Skill:** supports `reflex-pattern/references/evidence-and-resumption.md`, section "Decisions". Missing from `reflex-pattern/references/pane-navigation.md`, section "The rule": the maximum pane count on a wide desktop window, and whether the web target may port the window rather than load the core. Proposed change: list these four as the decisions every project must record before building navigation. The skill's default of a WebAssembly core (`SKILL.md`, "Choose explicit boundaries") should mention that a size budget can rule it out; see the entry on porting `PaneWindow` to TypeScript.
+
+### Recording receipts on several branches may conflict in `ledger.json`
+
+- **Date:** 2026-11-27, restated 2026-11-28
+- **Strength:** suspected. Not yet hit; the branches have not met.
+- **What happened:** a receipt stores a digest of the sources on the branch where it is recorded, so the coordinator recorded the core's receipt on the core's branch and the web receipt on the web branch, with iOS and Android to follow on theirs. `ledger.json` and the generated block of `status.md` are written by the helper on whichever branch the coordinator is on, so they will differ on three or four branches.
+- **Lesson:** with one branch per target, decide up front where the ledger lives: record every receipt on one integration branch that has merged the worker's sources, or expect to regenerate the ledger after merging.
+- **Skill:** missing from `reflex-pattern/references/evidence-and-resumption.md`, section "Several repositories or workers", which says the helper does not lock but not which branch holds the ledger. Proposed change: say that receipts are recorded on one branch that contains the worker's sources, and that `ledger.json` is never hand-merged; or give the helper a command that rebuilds the generated status block after a merge.
+- **History:** 2026-11-28, the coordinating thread restated the risk after recording the web receipt on the web branch. Merged here; still not hit.
+
+### A shared journey listed in every target's globs makes unrelated passes go stale
+
+- **Date:** 2026-11-28
+- **Strength:** suspected, from how the helper computes staleness.
+- **What happened:** each target's source globs include the shared journey directory, as the skill advises. The journey file and its small per-platform helper are one file each for all targets, so when the iOS or Android thread edits the helper for its own platform, the web target's pass goes stale and the web journey must run again, although nothing the web runs has changed.
+- **Lesson:** split per-platform test helpers into one file per platform and list each only in its own target's globs; keep only the journey itself shared.
+- **Skill:** refines `reflex-pattern/references/evidence-and-resumption.md`, section "Targets and work items" ("Include ... the shared journey tests in the target they affect"). Proposed change: add that platform-specific helpers belong to one target each.
+
+## Coordinating several threads
+
+### A coding thread ended its turn on a plan and sent nothing
+
+- **Date:** 2026-11-27
+- **Strength:** observed (the stop happened and the coordinator had to tell the thread to continue); suspected (that the brief's wording caused it, and that the proposed wording prevents it).
+- **What happened:** a coding thread on a different model ended its turn on a written test plan, with nothing implemented, committed or reported. Its brief asked for a report only "when you finish or stop on a stop condition", so the coordinator had no signal.
+- **Lesson:** ask workers to report at the end of every turn, including a turn that ends on a plan or a question, so silence always means "still working".
+- **Skill:** missing from `reflex-pattern/references/evidence-and-resumption.md`, section "Several repositories or workers". Proposed change: one sentence on worker briefs: report at every turn end with what changed and what is next.
+
+### Three threads writing one shared journey: the first to finish became the file
+
+- **Date:** 2026-11-27, updated 2026-11-28
+- **Strength:** observed (the merge approach worked: the same journey file later passed on web and on iOS); observed (the web thread's guessed mobile calls would not work on the hosted iOS simulator, from reading the driver's source).
+- **What happened:** the iOS, Android and web threads were each asked to write the same shared journey file to one specification. To avoid three versions, the first to finish became the shared file and the others merged it, keeping their platform's way of changing the window width in a small helper. The web thread's helper guessed the mobile calls `device.fold('closed')` and `device.fold('open')` without running them. The iOS thread later found that `@e2e-dev/mobile` 0.12.5 does expose `device.fold`, but `agent-device` 0.21.35's iOS interactor for the hosted simulator service does not implement `setFoldPose`, so the guessed call fails there; see the entry on driving the iPhone Duo fold.
+- **Lesson:** assign one owner for a shared test file and let the others extend it, and never commit a call for another platform that nobody has run.
+- **Skill:** missing from `reflex-pattern/references/shared-tests.md`, section "Shared e2e mobile journeys". Proposed change: say who owns the shared journey when several threads work in parallel, and keep width changes in per-platform helpers (see the entry on staleness from shared globs).
+- **History:** 2026-11-28, the iOS thread's driver findings turned the suspected risk of the guessed `device.fold` calls into an observed failure on the hosted iOS simulator.
+
+## Pane navigation
+
+### `PaneWindow.swift` dropped into a real core unchanged
+
+- **Date:** 2026-11-27
+- **Strength:** observed by the coordinating thread, which read the saved test output.
+- **What happened:** `duo-pattern/assets/PaneWindow.swift` was copied into the project's core unchanged, and its 20 tests passed with only the module import changed. The core's concrete owner (pane type, typed actions, snapshot, shared names and identifiers) added 6 tests, and a contract version test made one more: `swift test --build-system native` reported 27 tests in 3 suites passed, on Xcode 27.1 (27A9275) and Swift 6.4 in a hosted macOS sandbox.
+- **Lesson:** the generic state owner plus a thin concrete wrapper is enough; the wrapper's tests need cover only the mapping and the product's own rules.
+- **Skill:** supports `reflex-pattern/references/pane-navigation.md`, section "Put the window in the core", and `duo-pattern/SKILL.md`, section "Use the bundled state owner".
+- **History:** 2026-11-28, the count was first given as "7 more tests"; the core thread's output shows 1 contract version test and 6 owner tests.
+
+### A journey for the pane rule must assert which pane is showing
+
+- **Date:** 2026-11-27, updated 2026-11-28
+- **Strength:** observed. The coordinating thread and the web thread both caught it in review; the corrected journey then passed on the web (rerun by the coordinator) and on the iPhone Duo simulator.
+- **What happened:** the acceptance result says a conversation opened on a one-pane window is still on screen after the window widens and narrows. The first journey asserted only that the page pane was visible after each resize, so a shell that reset to its first destination on resize would have passed. The fix gives each pane visible content that comes from the core (the new conversation's title, from the shared names) and asserts it at each step: at 390 CSS px, at 900 and back at 390. A remaining limit, noted in the receipt: the journey compares title text, not the conversation's identifier, and the web app falls back to the same title for an unknown identifier, so a shell that replaced the conversation with another new one would still pass.
+- **Lesson:** assert the identity of the trailing pane, not only that a pane of that kind is visible. Prefer content that is unique to the opened item, such as an identifier exposed in an accessibility value, over a title that a fallback can reproduce. On mobile, see the next entry about what a text assertion actually reads.
+- **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, section "Record and verify", and `reflex-pattern/references/shared-tests.md`. Proposed change: add to "Record and verify" that each journey step asserts content unique to the expected trailing pane; add to "Mistakes to avoid" a journey that checks only pane visibility.
+- **History:** 2026-11-28, the web thread reported the same finding independently (merged here); the coordinator added the title-versus-identifier limit after rerunning the web journey.
+
+### On mobile, `toContainText` reads the matched node's own label, not its children
+
+- **Date:** 2026-11-28
+- **Strength:** observed. The iOS thread read `e2e`'s matcher table (`toContainText: { field: 'text', ... }`, `const raw = node[def.field]`) and a snapshot in which a SwiftUI `.navigationTitle("…")` appeared only as a `testid` on a group, with no text node. Whether the mobile engine ever folds child text into `node.text` was inferred, not tested.
+- **What happened:** in `e2e` 0.22.0 with `@e2e-dev/mobile` 0.12.5, `expect(locator).toContainText(...)` compares the matched node's own text, which is its `AXLabel` on iOS. On `@e2e-dev/web` it reads the DOM's `innerText`, which includes descendants. So the same shared assertion `expect(pane).toContainText(title)` proves on the web that the title rendered inside the pane, and on iOS only that the pane's accessibility label changed. Separately, on iOS 26.4 the navigation bar title was exposed as a `testid` rather than text, and toolbar buttons inside `UINavigationBar` lost their identifier (the last point is reported, not seen in output).
+- **Lesson:** a shared text assertion can mean different things per engine. Pair a container's text assertion with an assertion on a visible child, such as `getByRole('heading', { name })`, and render pane headers as ordinary views rather than navigation bar items when tests must read them.
+- **Skill:** missing from `reflex-pattern/references/shared-tests.md`, section "Shared e2e mobile journeys". Proposed change: note that text matchers read the node's own text on mobile and descendant text on web, with the pairing above.
+
+### Pane identifiers on iOS: what the accessibility snapshot keeps and drops
+
+- **Date:** 2026-11-28
+- **Strength:** observed in the iOS thread's transcript for the first, second and third points; the third point's claim that child buttons appear is observed as siblings of the marker, not as its children.
+- **What happened:** the guideline asks for one accessibility identifier per pane on every target. On iOS, with `agent-device` 0.21.35 under `@e2e-dev/mobile` 0.12.5 on a hosted simulator:
+  1. An unlabelled SwiftUI container (`.accessibilityElement(children: .contain)` plus `.accessibilityIdentifier("pane-sidebar")` on a `VStack`) was dropped: `getByTestId("pane-sidebar")` failed with `observed: no node (match count 0)`. The driver's iOS snapshot engine suppresses non-hittable `other` nodes that have an identifier and children but no label.
+  2. Adding a label to that container, or wrapping the pane in a UIKit view with `accessibilityContainerType = .semanticGroup`, made the element tree return the pane as `AXGroup` with `children: []`, hiding every button inside it.
+  3. What worked: a full-pane `Color.clear` sibling behind the pane's content in a `ZStack`, mounted only while that pane is in the snapshot's visible panes, with `.accessibilityElement(children: .ignore)`, the pane's identifier, a label naming the pane and its content, and `.allowsHitTesting(false)`. The tree then showed the pane node with full bounds and its label, and the pane's buttons alongside it.
+- **Lesson:** on iOS, mark a pane with a non-interactive sibling element that carries the identifier and a label, rather than turning the pane's container into an accessibility element. Drive its presence from the core's snapshot so tests read the same truth the host renders.
+- **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, section "Design rules" ("Give each pane the same accessibility identifier on every target"), and `reflex-pattern/references/shared-tests.md`, section "Shared e2e mobile journeys". Proposed change: add the iOS marker pattern and the two failure modes.
+- **History:** 2026-11-28, the iOS thread's summary named the first failure `LOCATOR_NOT_FOUND`; its transcript shows `ASSERTION_FAILED ... observed: no node (match count 0)` for that run, and `LOCATOR_NOT_FOUND` came from a later run for a different identifier. Corrected here.
+
+### Two requested renderings conflict with the guideline's design rules and were kept as recorded differences
+
+- **Date:** 2026-11-27
+- **Strength:** observed by the coordinating thread: both are recorded decisions with the owner's words, and the core's snapshot is the same on every target.
+- **What happened:**
+  1. On a one-pane window the sidebar is drawn with the page slid aside and its edge still in view. The guideline says to show the root pane full screen on a narrow window, not as a drawer.
+  2. Destinations are an icon rail on wide web windows but a labelled bar inside the sidebar pane on the native apps. On the web the icon rail is treated as chrome outside the pane window, not as a pane.
+
+  In both, the core's snapshot is unchanged and only the host's drawing differs.
+- **Lesson:** a host may draw the same snapshot differently without breaking the rule, provided the difference is recorded and the snapshot stays the single source of which panes are visible. Chrome that is not on the path (a rail, a toolbar) belongs outside the window.
+- **Skill:** contradicts `reflex-pattern/references/pane-navigation.md`, section "Design rules" ("On a narrow window, show the root pane full screen, not as a drawer"), by the owner's choice; supports the rule in the same section that such a difference is recorded with `decide`. Proposed change: add that chrome outside the path, such as a destination rail, is drawn outside the pane window and is not a pane. The drawer rule can stay; this is one owner's preference.
+
+### Drawing a peek needs the hidden next pane, which the snapshot does not carry
+
+- **Date:** 2026-11-28
+- **Strength:** observed. The iOS thread's unit test asserting that the snapshot shows only the sidebar while the host still draws the previous page ran and passed; the web thread's tests of its equivalent passed in jsdom and Chromium.
+- **What happened:** with capacity 1, `back` from `[Page]` gives `[Sidebar]`. `PaneWindow.path` keeps `[Sidebar, Page]` and `canGoForward` is true, but the exported snapshot lists only the visible panes, so a host that draws the displaced page slid aside with its edge in view (the drawer difference in the entry above) cannot tell from the snapshot which page to draw. The iOS presenter cached the last page it had seen in the visible panes, while still gating hit testing and accessibility strictly on the snapshot. The web host did the same and made the peeking edge a tap target for `forward`, with `inert` and `aria-hidden` on an inner wrapper so focus and screen readers cannot enter the slid-aside page.
+- **Lesson:** any host-side cache of navigation state is a second owner. If a design shows a pane that is on the path but outside the window, the core's snapshot should name it.
+- **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, section "Put the window in the core" (the snapshot's fields), and `duo-pattern/assets/PaneWindow.swift`. Proposed change: add an optional "next hidden pane" (the pane after the trailing pane when `canGoForward` is true) to the snapshot the guideline describes, and to `PaneWindow`, with a test. It also serves an interactive swipe-forward preview.
+
+### Motion and capacity values went into the design token source
+
+- **Date:** 2026-11-27
+- **Strength:** observed by the coordinating thread.
+- **What happened:** the pane transition curve and the capacity threshold were added to the project's one design token source and generated for CSS, Swift and Kotlin: the curve with no duration, and the threshold as a width of 600 and a height of 480.
+- **Lesson:** storing the curve without a duration keeps the skill's warning that the duration is not a device measurement; each platform chooses its duration on a device.
+- **Skill:** supports `reflex-pattern/references/pane-navigation.md`, sections "Motion" and "Set capacity from width, with one threshold". For the web, see the next two entries on how the threshold is consumed.
+
+### Measure the web pane container's width from an element that capacity cannot resize
+
+- **Date:** 2026-11-28
+- **Strength:** suspected. The web thread reasoned it out before writing the code and built around it; the loop was never seen.
+- **What happened:** the guideline says the web reads "the width of the element that holds the panes". In this design a 56 px destination rail appears outside the pane window only at capacity 2. Measuring the pane container beside the rail would oscillate for total widths between 600 and 655 px: at capacity 1 the container is 620 px, so capacity becomes 2, the rail mounts, the container shrinks to 564 px, capacity becomes 1, the rail unmounts, and so on. The implementation measures the outer shell element with a `ResizeObserver` instead.
+- **Lesson:** measure an element whose width does not depend on capacity. Anything that capacity mounts or resizes must sit inside the measured element.
+- **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, section "Set capacity from width, with one threshold", web bullet. Proposed change: replace "the element that holds the panes" with "the outermost element whose width capacity does not change", and add the oscillation to "Mistakes to avoid".
+
+### CSS cannot read the threshold token inside a container query
+
+- **Date:** 2026-11-28
+- **Strength:** observed. The web thread knew it from the CSS specification and avoided it; the maintainer of this log confirmed it in headless Chromium 157: `@container (min-width: var(--w))` did not apply where `@container (min-width: 600px)` did.
+- **What happened:** the generated CSS token `--shell-two-pane-min-width: 600px` cannot be used as `@container (min-width: var(--shell-two-pane-min-width))`, because custom properties are not resolved in size query conditions. The web host instead sets `data-capacity` on the shell root from the owner's snapshot, and the stylesheet styles `[data-capacity='1']` and `[data-capacity='2']`.
+- **Lesson:** let CSS follow the core's capacity through an attribute rather than a second breakpoint; then CSS and the snapshot cannot disagree, and the threshold lives in one place.
+- **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, section "Set capacity from width, with one threshold", web bullet ("read with a container query or a `ResizeObserver`"). Proposed change: say that the threshold is compared in script, from the token's generated numeric value, and CSS reads a capacity attribute; a container query can only use a literal width.
+
+### Hidden web panes kept mounted for transitions must be inert
+
+- **Date:** 2026-11-28
+- **Strength:** observed (the combination passed jsdom tests and the browser journey's `toBeHidden()` checks); that all three attributes are needed was reasoned, not compared against fewer.
+- **What happened:** the one-pane sidebar stays mounted so it can animate, which leaves its links and buttons in the DOM. Setting CSS `visibility: hidden` together with the `inert` attribute and `aria-hidden="true"` whenever the pane is absent from the snapshot's visible panes hid it from the accessibility tree and Tab order in Chromium, and from Testing Library role queries in jsdom, where external stylesheets do not apply.
+- **Lesson:** gate focus and accessibility on the snapshot, not on CSS alone, so headless tests and assistive technology see the same panes as the user.
+- **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, section "Design rules". Proposed change: one bullet saying a pane outside the window is not focusable or exposed to assistive technology, even while it animates.
+
+### Mapping the browser's Back button to `back` needs history entries and a guard
+
+- **Date:** 2026-11-28
+- **Strength:** suspected for the two traps (reasoned and built in from the start; neither was seen failing); observed that the implementation passed a DOM test with a synthetic `popstate` event.
+- **What happened:**
+  1. Opening a pane without changing the URL pushes no history entry, so Back would leave the app instead of firing `popstate`. The host calls `history.pushState` on in-place forward transitions.
+  2. If the app also syncs router changes into the owner, the router's handling of the same `popstate` can reopen the pane that `back` just hid. The host sets a flag while handling `popstate` and clears it in a microtask. When `canGoBack` was already false (both panes fill a wide window), the host instead sends the URL's destination to the owner.
+- **Lesson:** Back on the web has two owners, the browser history and the core; decide which one answers each `popstate` and test both capacities.
+- **Skill:** missing detail in `reflex-pattern/references/pane-navigation.md`, section "Put the window in the core" ("the browser's back button dispatch `back`"). Proposed change: add the two traps once a project has seen one fail.
+
+### `PaneWindow` was ported to TypeScript instead of compiling the core to WebAssembly
+
+- **Date:** 2026-11-27 to 2026-11-28
+- **Strength:** observed (`vitest run` printed `Tests 26 passed (26)` in the web thread's transcript; the catalog command printed JSON with exit code 0); reported (the check mode is not yet in CI).
+- **What happened:** after the owner chose a port over a WebAssembly core (see the entry on choices settled as assumptions), the web thread ported `PaneWindow` and the core's navigation owner to TypeScript with 26 of their Swift tests under the same names: the 20 `PaneWindow` cases, including the walk over every reachable state, and the 6 owner cases. The Swift-only contract version test was not ported. Swift's value semantics do not carry over: two equal pane values built separately are different objects in JavaScript, and assigning a window shares it. The port gives each pane a canonical string `key` and gives the window explicit `clone()`, `equals()` and `stateKey()` methods, which the tests needed from the first run. The web app's copy of the shared names and identifiers is generated from the JSON that the core's headless inspector prints, with a check mode that compares the committed file with a fresh run. That check needs a Swift toolchain, so on Linux without Swift it ran the inspector on a hosted Mac with `swift run --build-system native`.
+- **Lesson:** a port is a second implementation and drifts unless the same tests, under the same names, run against both, and the shared names are generated from the core rather than copied. Model value semantics explicitly.
+- **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, section "Put the window in the core", which covers copying the Swift files but not porting them, and from `reflex-pattern/references/web-target.md`, which assumes a WebAssembly core. Proposed change: allow a ported owner for the web when a size budget rules out the module, on condition that the ported tests keep their names and the shared names are generated with a check in CI.
+
+## Shared journeys on the web
+
+### The `@e2e-dev/web` engine ran in the same suite as the mobile targets
+
+- **Date:** 2026-11-27 to 2026-11-28
+- **Strength:** observed (the web thread's run and the coordinator's independent rerun; the version pin and peer ranges are in the web thread's output); reported (that the mobile-only test had to be scoped: it was scoped in the same step as adding the target, and no listing before the change exists); reported (that `http://localhost:0` is rejected; the thread cites `e2e guide setup`, but no output shows it).
+- **What happened:** `@e2e-dev/web` 0.15.4 ran in the same `targets` array as the iOS and Android targets under `e2e` 0.22.0, and the shared journey passed in headless Chromium (Playwright Chrome Headless Shell 156) against a served production build, through a real viewport change from 390 to 900 CSS px and back. Details that mattered:
+  - `e2e` 0.22.0 pins its siblings in `node_modules/e2e/dist/cli/init/sibling-versions.json` (`@e2e-dev/web` 0.15.4, `@e2e-dev/mobile` 0.12.5). `@e2e-dev/web` 0.15.5 declares a peer range of `e2e >=0.22.1`, so installing the latest web engine against `e2e` 0.22.0 leaves the peer unmet.
+  - An existing mobile-only test was scoped with `platforms: ['ios', 'android']`; without a filter, every test file is collected for the web target.
+  - `url: 'http://127.0.0.1:0'` with `{port}` in the start command's arguments let the engine choose a free port.
+  - In a workspace that restricts which packages may run install scripts, `workerd` scripts were skipped, so a tiny Node static server with an `index.html` fallback was used as the start command instead of a local Workers runtime.
+- **Lesson:** adding the web engine to a mobile suite works, but pin it to the version `e2e` lists for its siblings, and scope existing tests before the first web run.
+- **Skill:** contradicts `reflex-pattern/references/web-target.md`, section "Shared journeys" ("This was read from the documentation, not run"). Proposed change: replace that sentence with the observed versions and the three details above; keep "check the installed `e2e guide setup`".
+- **History:** 2026-11-28, upgraded from reported to observed when the coordinator reran the journey itself and the web thread's output was read.
+
+### A shared journey must not destructure engine-specific fixtures
+
+- **Date:** 2026-11-28
+- **Strength:** observed in source (the web thread read `e2e/dist/run/fixtures.js`); not hit in a run, because the journey was written to avoid it.
+- **What happened:** `e2e` wraps the test fixtures in a proxy that throws `UNSUPPORTED_CAPABILITY` on the first read of a fixture the active target's engine does not provide. The mobile engine provides `device` and the web engine provides `browser`, so a journey that runs on all three targets cannot write `async ({ app, screen, browser, device }) => …`. The shared journey accepts the fixture object, checks `fixtures.platform`, and reads `browser` or `device` only on the matching platform, inside the per-platform helper.
+- **Lesson:** keep engine-specific fixtures inside per-platform helpers; the shared journey touches only fixtures every engine provides.
+- **Skill:** missing from `reflex-pattern/references/web-target.md`, section "Shared journeys", and `reflex-pattern/references/shared-tests.md`, section "Shared e2e mobile journeys". Proposed change: one sentence on this, next to the `platforms` scoping.
+
+## iOS and the iPhone Duo simulator
+
+### Which simulators reach the wide layout
+
+- **Date:** 2026-11-28
+- **Strength:** observed from element frames in the iOS thread's transcript. The size class itself was not printed; it is inferred from the one-pane and two-pane layouts that the host derives from it.
+- **What happened:** on Limrun's hosted simulators, driven by `e2e` 0.22.0, `@e2e-dev/mobile` 0.12.5, `@e2e-dev/limrun` 0.2.3 and `@limrun/api` 0.69.2:
+  - The default iPhone, an iPhone 16 Pro on iOS 26.4, stayed on one pane after rotating to landscape (the page pane filled 750 by 382 pt), consistent with non-Max iPhones keeping compact width in landscape. Landscape had to be enabled in the app's supported orientations first.
+  - The iPhone Duo on iOS 27.2 stayed compact when the closed outer display was rotated (reported; not seen in output). Setting the hinge to 180 degrees made the inner display active (2007 by 2853 px at 3x) and the host drew two panes side by side (288 and 579 pt wide); setting it back to 0 returned to one pane.
+- **Lesson:** to exercise the wide layout on iOS in a journey, unfold an iPhone Duo or use an iPad; rotating a standard iPhone does not change the size class.
+- **Skill:** supports and partly fills a gap in `duo-pattern/SKILL.md`, section "Drive capacity from width, not from the hinge" ("The open pose was not observed. Confirm it reports regular width before relying on it"), and `reflex-pattern/references/pane-navigation.md`, section "Record and verify". Proposed change: record that the open pose produced the two-pane layout on the iOS 27.2 simulator, with the caveat that the size class was inferred from layout; and name an unfolded Duo or an iPad as the wide iOS journey device.
+
+### Driving the iPhone Duo fold from a shared journey on a hosted simulator
+
+- **Date:** 2026-11-28
+- **Strength:** observed (the iOS thread read the driver packages' code and type declarations; the journey that uses the workaround passed); observed once (the element tree followed the inner display, read after a fixed 2.5 second wait rather than a settled fold).
+- **What happened:** `@e2e-dev/mobile` 0.12.5 exposes `device.fold('open' | 'closed')`, but `agent-device` 0.21.35's iOS interactor for the hosted simulator service does not implement `setFoldPose`; only the local macOS fold helper does. `@e2e-dev/limrun` 0.2.3 types `ios.model` as `'iphone' | 'ipad'` but forwards `'iphone-duo'` at runtime. The working journey passes the model with a type cast, finds the worker's device lease, and drives the hinge with the vendor's own client (`setHingeAngle(0 | 180)`), polling the fold state until the target display is active (see the next entry for the settle condition). After the fold, the vendor client's raw element tree read the inner display, although the simulator service's own agent skill (`limrun-inc/skills` 0.4.9) says accessibility commands do not automatically follow the inner display.
+- **Lesson:** check that the driver implements a capability on the host you will run, not just that the test API exposes it.
+- **Skill:** missing from `duo-pattern/SKILL.md`, section "Verify", and `duo-pattern/references/ios-fold-apis.md`, section "Simulator". Proposed change: note that `device.fold` is not implemented for hosted iOS simulators at these versions and describe the hinge-angle route; recheck on newer driver versions.
+
+### Wait for exactly one active Duo display after a fold
+
+- **Date:** 2026-11-28
+- **Strength:** observed. The error and the passing rerun after the fix are in the iOS thread's transcript.
+- **What happened:** after `setHingeAngle(0)`, the journey waited until the outer display was active and then tapped. During the transition on iOS 27.2 the outer display becomes active briefly before the inner one turns inactive, and the tap failed with `Abort.409: Multiple Duo displays are active; retry after the fold settles or use coordinate input with an explicit display`. Waiting until the hinge angle equals the target and exactly one display is active, the expected one, fixed it: `launch.e2e.ts` passed in 2.51 s and `shell.e2e.ts` in 23.71 s, `Tests 2 passed (2)` on the iPhone Duo simulator, closed, open and closed again.
+- **Lesson:** a fold is settled when exactly one display is active, not when the target display first becomes active.
+- **Skill:** missing from `duo-pattern/SKILL.md`, section "Verify". Proposed change: add the settle condition.
+
+### The iPhone Duo reserves an 84 pt trailing safe area on iOS 27.2
+
+- **Date:** 2026-11-28
+- **Strength:** reported by the iOS thread; not yet checked against its output. The display sizes it gives match the screen sizes already recorded in `duo-pattern/references/ios-fold-apis.md`.
+- **What happened:** the closed outer display captured upright at 1398 by 2034 px (466 by 678 pt at 3x), and the open inner display at 2853 by 2007 px (951 by 669 pt), wider than tall, while the fold state reported `"orientation": "portrait"`. On both displays iOS 27.2 places the camera cutout, clock and status indicators along the right edge, reserving an 84 pt trailing safe-area inset. Standard safe-area layout keeps trailing controls clear of it, but a view moved with `.offset(x:)` towards the right edge, such as a page slid aside to peek, goes under the status pill.
+- **Lesson:** on the Duo, the trailing edge is not free space; a peeking pane or slide animation must respect the trailing safe area.
+- **Skill:** missing from `duo-pattern/references/ios-fold-apis.md`, section "Simulator", and `duo-pattern/SKILL.md`, section "Design rules the author states". Proposed change, once observed: record the trailing inset and that the open display is landscape-shaped.
+
+### Liquid Glass behind an availability check builds for an iOS 18 deployment target
+
+- **Date:** 2026-11-28
+- **Strength:** reported. Builds containing the code succeeded on Xcode 27.1 with no Swift diagnostics from it, but no output shows the deployment target or a warning count.
+- **What happened:** `.glassEffect(.regular, in: Capsule())` and `.glassEffect(.regular, in: Circle())` behind `if #available(iOS 26.0, *)` in a view modifier, with a solid surface, stroke and shadow as the fallback, built for an iOS 18.0 deployment target and drew glass on the iOS 26.4 and 27.2 simulators.
+- **Lesson:** platform-specific materials belong in one view modifier with an explicit fallback, so the design token source does not need a per-OS value.
+- **Skill:** not covered by either skill and probably should not be; recorded for completeness.
+
+## Android and SwiftJava
+
+### A toolchain that compiles can still fail at `dlopen`: the NDK must match the Swift SDK's libc++
+
+- **Date:** 2026-11-28
+- **Strength:** observed. Every step below is in the Android thread's transcript, including the logcat error, the `llvm-nm` output and the app's text on screen after the fix. The claim that switching NDKs causes the module cache error is an inference: the thread saw that error after moving the build cache, not after switching NDKs.
+- **What happened:** on Ubuntu 24.04 x86_64 with the Swift 6.4.2 host toolchain, the `swift-6.4.2-RELEASE_android` SDK, OpenJDK 17, Gradle 9.8.0, Android Gradle Plugin 9.4.1 and Kotlin 2.4.20 (`compileSdk` 37, `minSdk` 26), the core cross-compiled for `x86_64-unknown-linux-android26` and `aarch64-unknown-linux-android26` with Android NDK 27.3.13750724, which the SDK's setup script accepts. The installed debug APK then crashed on an Android 15 (API 35) x86_64 emulator: `UnsatisfiedLinkError: dlopen failed: cannot locate symbol "_ZNSt6__ndk113__hash_memoryEPKvm" referenced by ".../lib/x86_64/libswiftCore.so"`. `libswiftCore.so` needs a libc++ symbol that NDK 27's `libc++_shared.so` does not export. NDK 30.0.16248370 (r30) exports it, and with it the app loaded and showed the core's contract version and snapshot. When a cached SwiftPM build pointed at the wrong NDK path, Clang failed with `could not build module '_sys_cdefs'` until `.build/out/ModuleCache.noindex` was deleted.
+- **Lesson:** "it compiles and links" does not prove the Android toolchain. Prove it by loading the library in an installed APK, and pick the NDK whose `libc++_shared.so` the Swift SDK was built against, not the oldest one its setup script accepts.
+- **Skill:** supports `reflex-pattern/references/swift-on-android.md`, section "Prove the toolchain before broad extraction", and the troubleshooting row "APK builds but native library will not load". Proposed change: add that the NDK's libc++ must export what the Swift SDK's runtime needs, with this symbol as the example, and that the setup script's minimum NDK is not a compatibility guarantee.
+- **History:** 2026-11-28, an earlier report from the same thread listed NDK 27.3 in a matrix that "cross-compiled and compiled cleanly"; that was compile-only. Corrected here after the on-device failure.
+
+### Package the whole `NEEDED` closure of the bridge library, checked for 16 KB alignment
+
+- **Date:** 2026-11-28
+- **Strength:** observed. The build's provenance file lists both ABIs; the instrumentation run printed `OK (1 test)`.
+- **What happened:** walking the `NEEDED` entries of the SwiftJava bridge library with `llvm-readelf -d` gave 15 libraries per ABI (x86_64 and arm64-v8a): the bridge, the Swift runtime and standard library pieces, Foundation Essentials, `libdispatch`, `libBlocksRuntime`, `libSwiftJava` and `libc++_shared`. All had 16384-byte `LOAD` alignment with no extra linker flags, and the bridge exported 131 `Java_` symbols. The build script stops if any library is below 16 KB alignment or if the exported JNI symbols differ from those expected. An `AndroidJUnit4` test then called the generated bindings from Kotlin on the emulator and drove the core's navigation owner.
+- **Lesson:** compute the library closure from the binary rather than listing it by hand, and make alignment and the JNI symbol set build failures.
+- **Skill:** supports `reflex-pattern/references/swift-on-android.md`, sections "Package and release" and "Evidence to retain". Proposed change: suggest the closure walk and the two build-time checks.
+
+### `jextract` at swift-java 0.7.0: four footguns
+
+- **Date:** 2026-11-28
+- **Strength:** observed. Each error and generated file is in the Android thread's transcript.
+- **What happened:** with `swiftlang/swift-java` 0.7.0 and `swift-java-jni-core` 0.5.1, `jextract --mode=jni`:
+  1. Skipped `static let` properties with an inferred type (`public static let shared = Names()`) with `Failed to import ... missingTypeAnnotation`. The extractor reads syntax and does not type-check, so `public static let version: Int32 = 2` exports and the inferred form does not.
+  2. When the module and a public type had the same name, wrote the type's Java file and then overwrote it with the module's loader class, leaving JNI thunks for the type in Swift with no Java wrapper. The fix was to exclude the type with `swiftFilterExclude` (or rename one of them).
+  3. Kept the generic `PaneWindow` internal when it was listed in `swiftFilterExclude`, while the concrete façade class, structs and enums with associated values exported directly.
+  4. Rejected `javaSourceLevel: 11` (`Supported values: [17, 18, 21, 22, 24, 25]`). At 17 it emitted Java records and sealed interfaces for enums with associated values, and Android Gradle Plugin 9.4.1 compiled and desugared them at `minSdk` 26.
+- **Lesson:** write the façade with explicit types on every exported declaration, give the module and its types different names, and exclude generic internals by filter.
+- **Skill:** supports `reflex-pattern/references/typed-contracts.md`, section "Shape the Swift façade for native callers", and the troubleshooting row "SwiftJava cannot export a core declaration". Proposed change: add the four points, pinned to swift-java 0.7.0.
+- **History:** 2026-11-28, the first report said the façade was written with concrete types only so SwiftJava could export it but that nobody had run `jextract`. It has now run; the concrete-types approach held, with the four points above.
+
+### Read Java strings over JNI as UTF-16, not modified UTF-8
+
+- **Date:** 2026-11-28
+- **Strength:** observed for the fix (the instrumentation test passed with the patched library); reported for the failure (the unpatched library never ran that test, so the bug was not seen on the device). The failure follows from the JNI specification: `GetStringUTFChars` returns modified UTF-8, which encodes NUL as two bytes and supplementary characters as surrogate pairs.
+- **What happened:** `swift-java-jni-core` 0.5.1 converts a `jstring` to a Swift `String` with `GetStringUTFChars` and `String(cString:)`. The project applies a local patch file at build time that reads `GetStringLength` and `GetStringChars` and decodes with `String(decoding:as: UTF16.self)`, and the build stops if the old call is still present. An instrumentation test round-tripped a string containing an emoji with a skin tone modifier, an embedded NUL and a combining accent through Kotlin, the generated Java wrappers, JNI and the Swift owner.
+- **Lesson:** test the string boundary with emoji, NUL and combining characters on a device, and patch the binding if it uses modified UTF-8.
+- **Skill:** supports `reflex-pattern/references/troubleshooting.md`, row "Non-ASCII text changes across JNI", and `reflex-pattern/references/shared-tests.md`, section "SwiftJava native API compatibility". Proposed change: name the `GetStringUTFChars` conversion in swift-java-jni-core 0.5.1 as a known cause, once an unpatched run has shown the failure.
+
+### Other Android build footguns
+
+- **Date:** 2026-11-28
+- **Strength:** observed for the Gradle error; observed in source only for the arena (the class was read, and no test exercised it: the failing "unit test" in the thread used a fake written to throw).
+- **What happened:**
+  - Android Gradle Plugin 9.4.1 rejects a `Provider` passed to `AndroidSourceSet.srcDir` with `You cannot add Provider instances to the Android SourceSet API`. Adding generated directories with `java.directories.add(...)`, `assets.directories.add(...)` and `jniLibs.directories.add(...)`, with `preBuild` depending on the generator task, worked with the configuration cache on.
+  - In SwiftKitCore 0.7.0, `ConfinedSwiftMemorySession.close()` (from `SwiftArena.ofConfined()`) calls `checkValid()` first and throws `SwiftArena is already closed!` on a second call. Kotlin wrappers that implement `AutoCloseable` guard `close()` with their own flag.
+- **Lesson:** generate bindings into directories registered with the newer source set API, and make teardown idempotent in the host wrapper.
+- **Skill:** supports `reflex-pattern/references/typed-contracts.md`, section "Async, callbacks and ownership", and the troubleshooting row "Native values fail after a screen or arena closes". Proposed change: mention the non-idempotent `close()` once a test shows it.
+
+## Toolchains and sandboxes
+
+### `swift test` in a hosted Xcode 27.1 sandbox needs `--build-system native`
+
+- **Date:** 2026-11-27
+- **Strength:** reported by the core thread; the web thread used the same flag from the start and never tried the default.
+- **What happened:** in a hosted macOS sandbox with Xcode 27.1 and Swift 6.4, plain `swift test` failed before building, because the default `swiftbuild` build system exited with `Could not determine path to developer directory because no extensions provided a fallback value`. `swift test --build-system native` worked and printed a warning that the flag is deprecated. `xcodebuild test` failed there with exit code 70, `Failed to prevent system sleep during UI testing`.
+- **Lesson:** in headless macOS sandboxes, try the native build system before concluding the toolchain is broken, and record the flag in the receipt's command, since it is deprecated and may disappear.
+- **Skill:** missing from `reflex-pattern/references/troubleshooting.md`. Proposed change, once observed: a row for this symptom.
+
+### An unprivileged Linux Swift toolchain needs its missing libraries beside it, not on `LD_LIBRARY_PATH`
+
+- **Date:** 2026-11-28
+- **Strength:** observed (the errors and the fix are in the Android thread's transcript); suspected (that `swiftbuild` strips `LD_LIBRARY_PATH` from child jobs: the output shows only that the child `swiftc` failed while the parent shell had the variable set).
+- **What happened:** the Swift 6.4.2 Ubuntu 24.04 toolchain on a minimal container without root failed with `swift: error while loading shared libraries: libncurses.so.6`, and `libsqlite3.so.0` was also missing. With `LD_LIBRARY_PATH` set, `swift` started but the build failed in a child `swiftc` with the same error. Downloading the `libncurses6` and `libsqlite3-0` packages with `apt-get download` and extracting their shared objects into the toolchain's `usr/lib/swift/linux`, which is on the binaries' `$ORIGIN` run path, fixed it without root.
+- **Lesson:** when you cannot install system packages, put missing shared libraries on the toolchain's own run path.
+- **Skill:** missing from `reflex-pattern/references/swift-on-android.md`, section "Prove the toolchain before broad extraction". This repository's `.agents/setup` installs the same dependencies with `apt` and root; the workaround matters only where that is impossible.
+
+## Framework notes outside the skills' scope
+
+### Solid 2 warns when the owner is created inside a context value
+
+- **Date:** 2026-11-28
+- **Strength:** reported; the log line was not seen in the part of the web thread's transcript that was checked.
+- **What happened:** with `solid-js` 2.0.3 and strict diagnostics on, reading the router's path inside `<Context value={createStoreOwner()}>` logged `[STRICT_READ_UNTRACKED]`. Reading the initial path inside `untrack(...)` and creating the owner in a `const` before returning JSX removed it.
+- **Lesson:** create the core's owner once, outside reactive tracking, and pass it down.
+- **Skill:** not covered and should not be; recorded so a later web project using Solid finds it.
