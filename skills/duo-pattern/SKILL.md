@@ -28,7 +28,7 @@ The author's words: "think of your app as a path of screens, from general to spe
 3. Make the app's pane type conform to `PathPane`. `depth` is the pane's position on the path. Two panes of one kind, such as two chats, share a depth.
 4. Route every event through the type. Views render `visible` and never decide which panes show.
 
-State: `path`, `trailingIndex`, `capacity`, `isExpanded`. Read `visible`, `trailing`, `leadingIndex`, `canGoBack`, `canGoForward`, `canExpand`.
+State: `path`, `trailingIndex`, `capacity`, `isExpanded`. Read `visible`, `trailing`, `leadingIndex`, `canGoBack`, `canGoForward`, `canExpand`, and `nextHidden`, the pane `forward()` would show, for a host that draws it partly in view.
 
 Events:
 

@@ -12,15 +12,20 @@ The rule comes from the model the Claude for iPhone Duo team published for Apple
 4. Navigation slides the window along the path one pane at a time. The order never changes, and no target reorders panes to suit its platform.
 5. Sliding back does not remove panes. A pane that slid out of the window stays on the path and returns when the window slides forward again.
 
+Every project must decide four things before building navigation, and record each with `decide`: its path of panes; the most panes a wide desktop window shows (this rule allows two, and an existing three-column design must choose); whether the web target loads the core as WebAssembly or ports the pane window (see [Optional web target](web-target.md)); and where the shared pane names and identifiers live.
+
 ## Put the window in the core
 
 The path, the trailing pane, the capacity and the full-screen flag are navigation state, which the [core owns](core-and-contract.md). One owner in the core gives every target the same answer; a window computed in each host drifts.
 
 - The core holds one pane window and handles six events: `resize(to:)` for a new capacity, `forward`, `back`, `open(pane)`, `close(pane)` and `toggleExpanded`, which lets the trailing pane fill a wide window and brings side by side back.
 - Each façade exposes a concrete snapshot: the visible panes in order, and whether back, forward and full screen are available. Hosts render that snapshot and never decide which panes show.
+- The snapshot also carries everything a host needs to draw, so no host derives it. Include the next hidden pane (the pane after the trailing pane when forward is available) when a design shows a pane partly in view, such as a page slid aside behind a narrow sidebar, and name each control choice that depends on pane state, such as whether the trailing pane shows back, close or nothing, as a concrete enum. A host that caches the last pane it saw, or computes a predicate from snapshot fields, is a second owner; when two hosts need the same value, it belongs in the snapshot. Do not give one flag two meanings, such as full screen for both a collapsed sidebar and an expanded detail.
 - A host sends two kinds of input: the capacity when its width changes, and the user's navigation. System back on Android and the browser's back button dispatch `back`.
+- Keep the core's owner in a holder that outlives the host's view: an AndroidX `ViewModel` on Android, never composition state, because a resize can recreate the activity.
+- A Reflex library embedded in the app, such as a chat component with its own core, leaves navigation to the app's core: it accepts navigation as an input and exposes a hook for the host's open action rather than recording its own selection.
 
-The `duo-pattern` skill in the same repository as this one bundles a tested implementation: `assets/PaneWindow.swift`, a value type with no platform imports, and `assets/PaneWindowTests.swift`. When `duo-pattern` is installed beside this skill, read its `SKILL.md`, copy both files into the core and its test target, and wrap the generic type in the app's concrete pane type before exporting it through a façade. Otherwise write the state owner test-first from these cases:
+The `duo-pattern` skill in the same repository as this one bundles a tested implementation: `assets/PaneWindow.swift`, a value type with no platform imports, and `assets/PaneWindowTests.swift`. When `duo-pattern` is installed beside this skill, read its `SKILL.md`, copy both files into the core and its test target, and wrap the generic type in the app's concrete pane type before exporting it through a façade. On a real project the bundled tests passed unchanged apart from the module import; the wrapper's tests need cover only the mapping and the product's own rules. Otherwise write the state owner test-first from these cases:
 
 - `[Chat]` at capacity 2 becomes `[List, Chat]`. `[Chat, Artifact]` at capacity 1 becomes `[Artifact]`.
 - `back` stops while a wide window is still full, so a wide target never shows one pane beside an empty slot.
@@ -38,7 +43,7 @@ Choose between the narrow and the wide layout by the width the app has, never by
 
 - iOS: the horizontal size class. Compact is 1, regular is 2.
 - Android: `currentWindowAdaptiveInfo().windowSizeClass` from `androidx.compose.material3.adaptive`, an `androidx.window.core.layout.WindowSizeClass`. Capacity is 2 when `isAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND, WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)` is true, which is 600 dp wide and 480 dp tall, and 1 otherwise. Android's documentation places most unfolded inner displays in portrait in the medium width class, and Material's default `calculatePaneScaffoldDirective` shows one pane there, so the default would leave an unfolded phone on one pane. The height test keeps a phone in landscape on one pane, which the same documentation calls impractical for two.
-- Web: the width of the element that holds the panes, read with a container query or a `ResizeObserver`. Capacity is 2 from 600 CSS px.
+- Web: the width of the outermost element whose width capacity does not change, read with a `ResizeObserver` and compared in script with the threshold's generated numeric value. Capacity is 2 from 600 CSS px. Measure outside anything capacity mounts or resizes: a rail that appears only at capacity 2 beside the measured element shrinks it below the threshold and the layout oscillates. Set the capacity on the shell as an attribute, such as `data-capacity`, and let CSS style from it. A container query cannot read the threshold token, because custom properties are not resolved in size query conditions, and a second breakpoint in CSS can disagree with the snapshot. Delete older breakpoints that show or hide controls; the snapshot is the only switch.
 
 Record the threshold with `decide`, as an assumption until the user confirms it, and list it in `.reflex/product.md` with the other design tokens. The Android breakpoints come from Android's documentation, and the web threshold is chosen to match them. None was measured on a foldable for this skill.
 
@@ -64,7 +69,11 @@ The first five are the reference team's stated rules. The rest follow from them 
 - Keep panes predictable. Opening a list on a wide window puts it on the leading side, and the trailing pane stays until the user picks. A pane hidden by sliding back returns when the window slides forward.
 - On a narrow window, show the root pane full screen, not as a drawer over the next pane.
 - Leading and trailing follow the layout direction, so the path mirrors in right-to-left languages.
-- Give each pane the same accessibility identifier on every target, and name the panes once in `.reflex/product.md`.
+- Give each pane the same accessibility identifier on every target, and name the panes once in `.reflex/product.md`. Give each pane's heading its own identifier too, so tests assert on that leaf element rather than on the container's text. On iOS an unlabelled SwiftUI container with an identifier can be dropped from the driver's tree, and making the container an accessibility element hides its children; a non-interactive sibling marker carrying the identifier and a label, mounted while the pane is visible, works.
+- A pane outside the window is not focusable or exposed to assistive technology, even while it stays mounted to animate. On the web, set `inert` and `aria-hidden` and hide the element the tests identify, not only a wrapper: `display` is not inherited, so a probe on a child of a hidden parent still reads its own value.
+- Chrome that is not on the path, such as a destination rail or toolbar, is drawn outside the pane window and is not a pane.
+- A wide window can be far wider than an unfolded foldable. Give a page's column a readable maximum width and let the leading pane grow between bounds, so one wide layout serves both.
+- Replacing a platform bar with pane chrome must carry over every control the bar hosted, such as search, and inherits the bar's job of avoiding system controls. On iPadOS 26 and later, inset a top-corner control by the corner-adapted safe area (`directionalEdgeInsets(for: .safeArea(cornerAdaptation: .horizontal))`), which clears a floating window's controls where the plain safe area does not.
 - A platform control that conflicts with the rule, such as a drawer or a bottom sheet the platform's guidelines prefer, is a difference between targets: record it with `decide` and the user's words.
 
 ## Record and verify
@@ -72,7 +81,7 @@ The first five are the reference team's stated rules. The rest follow from them 
 A state test does not establish that a resize looks right, and a screenshot does not establish a transition.
 
 1. Write each journey as a work item whose acceptance names the panes, such as "A chat opened on a narrow window sits beside its list after the window widens". The state owner's tests are the item's `core:unit` check.
-2. Run each target's `journey` at a narrow and a wide width, and through one width change with a detail open. Name the widths, the device or emulator and the orientation in the receipt's `--environment`.
+2. Run each target's `journey` at a narrow and a wide width, and through one width change with a detail open. Name the widths, the device or emulator and the orientation in the receipt's `--environment`. Assert at each step content unique to the expected trailing pane, such as the opened item's title or identifier, not only that a pane of that kind is visible: a shell that resets on resize passes a visibility check. Reach the wide width with an unfolded iPhone Duo or an iPad on iOS (rotating a standard iPhone keeps compact width; dragging a windowed iPad's resize grabber gives a live change), and with `wm size` in dp times density on an Android emulator that has no fold states.
 3. Add `--require <target>:motion` when the item covers the transition, and review the recording at full speed and slowed down. The trailing pane's content must not jump and no pane may change sides.
 4. Report each target and each width separately. A width or pose you could not reach is `blocked` with a note, never a pass.
 
@@ -83,3 +92,5 @@ A state test does not establish that a resize looks right, and a screenshot does
 - Building a third layout for one device. Add a size threshold to the narrow or the wide layout instead.
 - Letting one target reorder, drop or overlay a pane without a recorded decision.
 - Treating the motion numbers as device measurements.
+- A journey that checks only which kind of pane is visible.
+- Measuring the web pane container inside something that capacity changes.

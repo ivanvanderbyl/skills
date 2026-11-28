@@ -40,6 +40,11 @@ public struct PaneWindow<Pane: PathPane>: Hashable, Sendable {
 
     public var trailing: Pane { path[trailingIndex] }
 
+    /// The pane after the trailing pane, which `forward()` would show next.
+    /// A host that draws it partly in view, such as a page slid aside behind
+    /// a narrow sidebar, reads it here instead of remembering it.
+    public var nextHidden: Pane? { canGoForward ? path[trailingIndex + 1] : nil }
+
     public var canGoBack: Bool { trailingIndex > lowestTrailingIndex }
     public var canGoForward: Bool { trailingIndex < path.count - 1 }
     public var canExpand: Bool { capacity > 1 && path.count > 1 }
