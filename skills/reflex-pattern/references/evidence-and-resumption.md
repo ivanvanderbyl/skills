@@ -14,12 +14,14 @@ Contents: the run loop, the state directory, product context, targets and work i
 6. After each executed check, save its raw output in the run's evidence directory and record it with `receipt`. Write reasoning, hypotheses and failed attempts in the run record as you go, so an interrupted session leaves them behind.
 7. Write the run record's `Did`, `Not done` and `Next action` sections, then run `finish --outcome complete|partial|blocked|no-change`.
 
+`next` also reports `skill_copy`: a digest of this skill's files beside the one recorded when the state was last initialised or migrated. When they differ, a different copy of the skill wrote the state, newer or older. Compare the copy you are running with the skill's source before following it, then run `init` to record it. A project that vendors the skill should also record the source revision it copied, in a lock file or its guidance file.
+
 Exit code 2 means the helper refused the request until the step named in its message is taken. Take that step; do not edit `ledger.json` or the generated block of `status.md` by hand to get past it. Exit code 1 means invalid input or unreadable state.
 
 `next` reports one of these phases:
 
 - `uninitialized`: no state exists. Inspect existing plans and records, then run `init`.
-- `legacy`: state from schema 1. Run `migrate`. It adds the ledger and product context and keeps every record; re-enter tracked work with `item`, and record a receipt only after rerunning a check.
+- `legacy`: state from schema 1. Run `migrate`. It adds the ledger and product context and keeps every record; re-enter tracked work with `item`, and record a receipt only after rerunning a check. It refuses while the decisions file has headings it cannot count, such as `## D1 · Title`: rename them to `## D-NNN · Title` in their order, add a line mapping old names to new, and run it again.
 - `setup`: no app target is declared.
 - `inventory`: no work item exists.
 - `slice`: no item has passed every required check on every target. One item is active until one does.
@@ -112,7 +114,7 @@ In the final reply, state the outcome, what was verified on which target, what i
 
 ## Adopting existing records
 
-Before `init`, look for existing plans, architecture decisions and validation documents. Adopt them with `init --status-doc docs/port-status.md --decisions-doc docs/architecture-decisions.md` so the project keeps one of each. The helper adds its generated block to an adopted status document and leaves the rest alone. Entries in an adopted decisions document count only when they use the `## D-NNN · Title` heading that `decide` writes. Pass `--state-dir` on every command when the project keeps state somewhere other than `.reflex`.
+Before `init`, look for existing plans, architecture decisions and validation documents. Adopt them with `init --status-doc docs/port-status.md --decisions-doc docs/architecture-decisions.md` so the project keeps one of each. The helper adds its generated block to an adopted status document and leaves the rest alone. Entries in an adopted decisions document count only when they use the `## D-NNN · Title` heading that `decide` writes. `decide` refuses while the file holds other `## D` headings, so rename them first. Pass `--state-dir` on every command when the project keeps state somewhere other than `.reflex`.
 
 ## Several repositories or workers
 
