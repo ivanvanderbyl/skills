@@ -317,6 +317,7 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **What happened:** after the owner chose a port over a WebAssembly core (see the entry on choices settled as assumptions), the web thread ported `PaneWindow` and the core's navigation owner to TypeScript with 26 of their Swift tests under the same names: the 20 `PaneWindow` cases, including the walk over every reachable state, and the 6 owner cases. The Swift-only contract version test was not ported. Swift's value semantics do not carry over: two equal pane values built separately are different objects in JavaScript, and assigning a window shares it. The port gives each pane a canonical string `key` and gives the window explicit `clone()`, `equals()` and `stateKey()` methods, which the tests needed from the first run. The web app's copy of the shared names and identifiers is generated from the JSON that the core's headless inspector prints, with a check mode that compares the committed file with a fresh run. That check needs a Swift toolchain, so on Linux without Swift it ran the inspector on a hosted Mac with `swift run --build-system native`.
 - **Lesson:** a port is a second implementation and drifts unless the same tests, under the same names, run against both, and the shared names are generated from the core rather than copied. Model value semantics explicitly.
 - **Skill:** missing from `reflex-pattern/references/pane-navigation.md`, section "Put the window in the core", which covers copying the Swift files but not porting them, and from `reflex-pattern/references/web-target.md`, which assumes a WebAssembly core. Proposed change: allow a ported owner for the web when a size budget rules out the module, on condition that the ported tests keep their names and the shared names are generated with a check in CI.
+- **History:** 2026-11-28, from a read-only comparison with a second Reflex library (a chat component with its own Swift core): that library's Node tests drive any executable that speaks its line-delimited JSON protocol, chosen by an environment variable, so a TypeScript port could be held to the same tests as the Swift core through a thin wrapper (observed in source; suspected that it works for a port, since nothing was built). This project's own port had no such suite, and its tests were transcribed by hand. Lesson added: before porting a core, give it a language-neutral behaviour suite over its headless protocol, and run the port against that suite.
 
 ## Shared journeys on the web
 
@@ -522,6 +523,50 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **What happened:** a setup script that unpacked `swift-6.4.2-RELEASE_android.artifactbundle.tar.gz` with Python's `tarfile.extractall()` failed on Python 3.14.10, whose default extraction filter is now `'data'`: `tarfile.AbsoluteLinkError: '…/swift-android/swift-resources/usr/lib/swift/clang' is a link to an absolute path`. The bundle's own `setup-android-sdk.sh` replaces that link later, but extraction stopped first. Extracting with `tar -xzf` worked, and the build went on to succeed.
 - **Lesson:** unpack vendor SDK archives with `tar`, or pass an explicit filter, because Python 3.14's safe default rejects the absolute symlinks these bundles contain.
 - **Skill:** missing from `reflex-pattern/references/swift-on-android.md`, section "Prove the toolchain before broad extraction". Proposed change: one line on unpacking the SDK bundle with `tar`.
+
+## Reusing a Reflex library inside another Reflex app
+
+These entries come from a read-only research pass, on 2026-11-28, into adopting a second Reflex library (a chat component with its own Swift core and SwiftUI and Compose hosts) inside an app that already has its own Swift core. The coordinating thread read both repositories and the library's published Android archives; nothing was built or run.
+
+### Two Swift runtimes in one Android app
+
+- **Date:** 2026-11-28
+- **Strength:** observed (read from the files: both archives ship the same library names with different bytes); suspected (that this breaks or bloats a build or a load: no build was attempted).
+- **What happened:** the library's published Android archive and the app's own SwiftJava module each package a full Swift runtime: `libswiftCore.so` and 13 other libraries under the same names, built from Swift 6.4.2 and 6.4.3 respectively, and 11 of the 14 differ in bytes. Both also carry `swiftkit-core-0.7.0.jar`. The packaging step that walks the bridge library's `NEEDED` closure and copies it in (see the entry on packaging the closure) is right for an app and wrong for a library that another Swift app consumes.
+- **Lesson:** a reusable Reflex library needs a published Android variant without the Swift runtime and the SwiftJava support jar, plus a stated Swift release the consumer must match; the app packages one runtime for everything.
+- **Skill:** missing from `reflex-pattern/references/swift-on-android.md`, section "Package and release", and `reflex-pattern/references/typed-contracts.md`, section "Build compatibility and migration". Proposed change: distinguish packaging an app (bundle the closure) from publishing a library (exclude the runtime and support jar, declare the Swift version), once a consuming build has shown which way works.
+
+### A library archive can make a heavy optional feature mandatory
+
+- **Date:** 2026-11-28
+- **Strength:** observed (the archive's required dependency, read from its metadata); reported (the size, from the library's README); suspected (the cost in this app, since nothing was built).
+- **What happened:** the library's chat archive requires GeckoView, which its README measures at about 189 MiB uncompressed, for artifact previews. The consuming app opens artifacts in its own pane and would never show those previews.
+- **Lesson:** publish heavy optional renderers as separate artifacts, so a consumer that does not use them does not ship them.
+- **Skill:** missing from `reflex-pattern/references/swift-on-android.md`, section "Package and release", and `reflex-pattern/references/rich-content.md`, section "Private web previews". Proposed change: say that an embedded web engine is an optional module of a reusable library, never a required dependency.
+
+### A library core that records navigation competes with the host core
+
+- **Date:** 2026-11-28
+- **Strength:** observed in source (both cores own which artifact is selected); suspected (that the proposed design keeps one owner, since it was not built).
+- **What happened:** the library's session keeps a selected artifact identifier, and the app's shell core also owns which artifact is open, as a pane on its path. Two owners of the same navigation state would drift, as host caches did earlier (see the entry on the peek snapshot). The design the coordinating thread identified: the host supplies an artifact style that dispatches the host's own open action and never calls the library's open method, so the library's selection is never set.
+- **Lesson:** a reusable Reflex component should let the host own navigation completely, and document how; its core should accept navigation as an input rather than record it.
+- **Skill:** missing from `reflex-pattern/references/core-and-contract.md`, section "Define state ownership", and `reflex-pattern/references/pane-navigation.md`, section "Put the window in the core". Proposed change: add that a library embedded in a Reflex app leaves navigation to the host core and exposes a hook for it.
+
+### Identifier types differ between cores
+
+- **Date:** 2026-11-28
+- **Strength:** observed in source.
+- **What happened:** the library requires UUID artifact identifiers on both platforms, while the app's identifiers and test identifiers are readable strings. The library's `custom(rendererKey:referenceID:)` content case lets the app carry its own identifier through the library without a side table mapping one to the other.
+- **Lesson:** a reusable core should accept an opaque host reference alongside its own identifiers, so a host with a different identifier scheme can integrate without a lookup table.
+- **Skill:** missing from `reflex-pattern/references/typed-contracts.md`, section "Preserve operation identity and validation". Proposed change: recommend an opaque host reference case in any library content type.
+
+### A portability patch applied only in staging must be repeated for every target
+
+- **Date:** 2026-11-28
+- **Strength:** observed in source (the import and the staging patch); suspected (that a WebAssembly build would hit the same error: not built).
+- **What happened:** the library's vendored JSON runtime imports `os`, and the library patches that import only in the copy it stages for Android. A WebAssembly build of the same core would need the same patch again.
+- **Lesson:** fix portability in the source, behind `#if canImport(...)`, not in a per-target staging step; each staging patch is a fork that every new target rediscovers. The same applies to this project's own staged patch of the JNI string conversion, which waits on an upstream fix.
+- **Skill:** missing from `reflex-pattern/references/swift-on-android.md`, section "Prove the toolchain before broad extraction", and `reflex-pattern/references/web-target.md`, section "Keep the core free of the bridge". Proposed change: one line that platform guards go in the core's source, not in a per-target staging copy.
 
 ## Framework notes outside the skills' scope
 
