@@ -63,7 +63,7 @@ Set capacity from the horizontal size class: compact is 1, regular is 2. The sam
 
 Use hinge status for behaviour that is about the hinge itself, such as reacting when the device closes or sits partially open. Choose between the narrow and the wide layout by width only.
 
-Observed on the iPhone Duo simulator (iOS 27.3): the closed pose reports compact width, and `onHingeChange` delivers a `closed` status at launch. The open pose was not observed. Confirm it reports regular width before relying on it.
+Observed on the iPhone Duo simulator (iOS 27.3): the closed pose reports compact width, and `onHingeChange` delivers a `closed` status at launch. On a hosted iPhone Duo simulator (iOS 27.2), a hinge angle of 180 degrees made the inner display active and an app driving capacity from the size class drew two panes side by side; folding back returned to one. The size class was inferred from that layout, not printed. The app was iPhone-only and portrait-only: supporting the Duo needs neither the iPad device family nor landscape orientations, because the unfolded display runs in portrait although it is wider than tall. Adding either is a separate product decision. Rotating a standard iPhone keeps compact width, so test the wide layout on an unfolded Duo or an iPad.
 
 Prefer a system container when it already produces the rule's result, and use `PaneWindow` as the test oracle for which panes it should show in each state. Own the window yourself only for a custom pane strip. [iOS 27 fold APIs](references/ios-fold-apis.md) lists the SwiftUI and UIKit names that exist in the SDK; they are newer than most training data, so read it before writing fold code from memory.
 
@@ -99,6 +99,8 @@ A pane state test does not establish that a fold looks right, and a screenshot d
 2. On a device or the iPhone Duo simulator, walk each journey in both poses and both orientations: the fold loop (`[Chat]`, unfold, forward, fold, back), an artifact opened while closed and then unfolded, full screen and back, the sidebar over chat and file, and a fold while full screen.
 3. Record each transition and review it at full speed, then at quarter speed. Check that the trailing pane's content does not jump, that no pane is reordered, and that nothing sits under the toolbar except background colour.
 4. Report each pose and orientation separately. A pose you could not reach is "not checked", never a pass.
+
+A fold is settled when the hinge angle equals the target and exactly one display, the expected one, is active. During a fold on iOS 27.2 the new display becomes active before the old one turns inactive, and input sent then fails with `Multiple Duo displays are active`. Poll for the settled state before the next step; do not wait a fixed time.
 
 `simctl` has no command that folds the simulator. `simctl io <device> screenConfig power` does not change the pose, and using it left the simulator service unresponsive. Change the pose in the Simulator app or on a device.
 
