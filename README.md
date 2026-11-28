@@ -30,7 +30,7 @@ To install the Duo pattern skill for folding-iPhone layouts:
 npx skills add ivanvanderbyl/skills --skill duo-pattern
 ```
 
-To install the interface design skill for pill-button spacing:
+To install the interface design skill for pill-shaped controls:
 
 ```sh
 npx skills add ivanvanderbyl/skills --skill designing-interfaces
@@ -41,7 +41,7 @@ npx skills add ivanvanderbyl/skills --skill designing-interfaces
 | Skill | Use it to |
 | --- | --- |
 | [duo-pattern](skills/duo-pattern/SKILL.md) | Lay out and navigate an app for iPhone Duo as a window over an ordered path of panes, so folding keeps the pane the user was on, with a tested Swift state owner and motion values fitted to the reference clip. |
-| [designing-interfaces](skills/designing-interfaces/SKILL.md) | Space pill-shaped buttons, chips, tags and badges so a label keeps its padding against a round end and an icon sits concentric with it, using CSS formulas measured in a browser. |
+| [designing-interfaces](skills/designing-interfaces/SKILL.md) | Space pill-shaped buttons, chips, tags, badges, outlined labels and suggested-prompt buttons so a label keeps its padding against a round end and an icon sits concentric with it, using CSS formulas measured in a browser. The rules apply to every web pill and to custom-drawn pills on iOS and Android. |
 | [reflex-pattern](skills/reflex-pattern/SKILL.md) | Design, build, migrate or continue Swift/Android apps, and optionally a web app, with typed core contracts, native persistence adapters, external APIs, offline/online sync, shared tests and resumable project state. |
 | [post-deploy-watch](skills/post-deploy-watch/SKILL.md) | Discover recent merges, verify production exposure, and run a dedicated watch for each PR for at least two complete business dates. |
 
@@ -58,7 +58,7 @@ Each run starts from the project's `.reflex/` directory. The bundled `scripts/re
 
 Its design guideline for navigation is the Duo pattern's rule applied to every target: the core owns one window over an ordered path of panes, and each host sets how many panes fit from its width. The iPhone rule is checked against the reference clips; the Android and web mapping is taken from vendor documentation and has not been run on a device.
 
-For pill-shaped controls the skill states the two spacing rules and points to the designing-interfaces skill for the web CSS. Those rules were measured in a browser only, not on iOS or Android.
+For pill-shaped controls the skill states the two spacing rules and points to the designing-interfaces skill for the web CSS. The web target applies them to every pill. On iOS and Android a system control keeps its default spacing, and only a custom-drawn pill follows the rules. The rules were measured in a browser only, not on iOS or Android.
 
 The skill covers fresh projects, combining repositories and preserving an existing Apple package during migration. Its supporting references describe typed Swift/Kotlin contracts, native storage and migrations, sync recovery, API ownership, authentication, background work, platform services and testing. The guidance recommends architecture and verification steps; it does not supply a prebuilt application framework or sync engine.
 
@@ -73,16 +73,18 @@ The skill encodes one rule: the app is a path of panes from general to specific,
 
 The motion values come from a frame-by-frame fit of an explainer animation, not from a device. The fold APIs are listed by name from the iOS 27.3 SDK; only the closed pose was run on the simulator.
 
-## Space a pill button
+## Space a pill-shaped control
 
 ```text
 $designing-interfaces fix the padding and icon alignment of this pill button
-$designing-interfaces review these chips and tags against the pill rules
+$designing-interfaces review these chips and suggested-prompt buttons against the pill rules
 ```
 
-The skill holds design rules as reference files, one per component. Its first reference covers pill-shaped controls: a label gets an extra margin of the end's radius times `1 - π/4`, which is the width the round end takes from it, and an icon gets a negative margin that leaves it the same distance from the top, bottom and end.
+The skill holds design rules as reference files, one per component. Its first reference covers pill-shaped controls, which are buttons, chips, tags, badges, outlined labels, suggested-prompt buttons and any other control with fully round ends. A label gets an extra margin of the end's radius times `1 - π/4`, which is the width the round end takes from it, and an icon gets a negative margin that leaves it the same distance from the top, bottom and end.
 
-The rules come from a written summary of a video, not from the video. The computed positions were measured in Chromium 157 for five arrangements of icon and label, in both text directions. The icon-to-label gap formula is the source's and was not checked by eye.
+On the web the rules apply to every pill. On iOS and Android a system control that draws its own capsule keeps its default spacing, and the rules apply to a pill the project draws itself.
+
+The rules come from a written summary of a video, not from the video. The computed positions were measured in Chromium 157 for five arrangements of icon and label, in both text directions. The icon-to-label gap formula is the source's and was not checked by eye. Nothing was measured on iOS or Android.
 
 ## Start a watch
 

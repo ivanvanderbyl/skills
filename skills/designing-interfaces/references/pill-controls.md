@@ -1,11 +1,21 @@
-# Pill buttons: optical padding and concentric icons
+# Pill-shaped controls: optical padding and concentric icons
 
-A pill is a control whose ends are full semicircles. Equal padding with a large `border-radius` goes wrong in two ways:
+A pill is a control whose ends are full semicircles and that holds a label, an icon or both. Buttons, chips, tags, badges, outlined labels and the suggested-prompt buttons of an AI chat are pills when their ends are fully round. Equal padding with a large `border-radius` goes wrong in two ways:
 
 - The round end removes background beside the label, so the label looks under-padded. An inline padding of 16px on a 40px-tall pill reads as about 12px.
 - An icon padded like text sits inward of the end's centre.
 
 The fix treats the two kinds of content in opposite ways: move a label away from the end, and move an icon into it.
+
+## Where the rules apply
+
+- **Web:** apply the rules to every pill. The browser gives a pill no optical correction, so a pill without them has both faults.
+- **iOS and Android:** a system control that draws its own capsule keeps its default spacing. Examples are a SwiftUI `Button` with a bordered style and `.buttonBorderShape(.capsule)`, and a Material chip. Do not add the correction to it. Apply the rules to a custom pill, where the project sets the padding and draws the capsule itself, such as hand-set padding over a `Capsule()` background.
+
+For a custom native pill, compute the same two values in points or dp from the pill's radius `r`, its block padding and its inline padding:
+
+- A label beside an end is inset from that end by the inline padding plus `r * (1 - π/4)`, which is `0.2146 * r`.
+- An icon beside an end is inset from the top, the bottom and that end by the block padding.
 
 ## CSS
 
@@ -76,7 +86,7 @@ For a corner radius smaller than half the height, scale `--edge` by the radius:
 
 - Give `.icon` and `.label` the pill's `font-size` and `line-height`. The `em` and `lh` units inside these custom properties resolve on the element that uses the property, not on the pill. An icon with `font-size: 0.75em` on a 16px pill measured 18px wide, 10px from the end and 11px from the top and bottom, so it was no longer concentric.
 - Keep the label on one line. A wrapped label makes the pill taller than `2 * --pill`, and the ends stop being semicircles.
-- When the pill has a border, add the border width to the radius: `--pill: calc(var(--py) + 0.5lh + var(--bw))`. The border adds to the height, and `--pill` must stay half of it.
+- When the pill has a border, as an outlined label or chip does, add the border width to the radius: `--pill: calc(var(--py) + 0.5lh + var(--bw))`. The border adds to the height, and `--pill` must stay half of it.
 - The CSS needs the `lh` and `cap` units and the `pi` constant in `calc()`. Check them against the project's browser targets.
 
 ## Check the result
@@ -91,4 +101,4 @@ Expected values at `font-size: 16px` and `line-height: 1.5` with the default pro
 
 ## Evidence
 
-The rules and formulas come from a written summary of a video about pill-button spacing. The video was not consulted. The values in "Check the result" and the measurements quoted in this file were taken in Chromium 157, in left-to-right and right-to-left direction, for all five child orders and for a 2px border. Whether the `gap` formula looks balanced is the source's claim and was not measured.
+The rules and formulas come from a written summary of a video about pill-button spacing. The video was not consulted. The values in "Check the result" and the measurements quoted in this file were taken in Chromium 157, in left-to-right and right-to-left direction, for all five child orders and for a 2px border. Whether the `gap` formula looks balanced is the source's claim and was not measured. Nothing in this file was measured on iOS or Android: the spacing of system controls was not inspected, and the native values for a custom pill are the same arithmetic without a device check.
