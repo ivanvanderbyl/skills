@@ -165,6 +165,8 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** match a completion report to the latest assignment before accepting it. If they do not match, check the worker's current state and last build output. Restate the unfinished task, what has already been verified and what counts as finished in the resume brief. A compacted summary can name the right task without keeping the worker on it.
 - **Skill:** extends `reflex-pattern/references/evidence-and-resumption.md`, section "Several repositories or workers". Proposed change: check that a worker report answers the active assignment, and give a self-contained resume brief when it does not.
 
+- **History:** 2026-11-28, the coordinating thread spotted the same wrong-task report from an iOS worker. The field-log maintainer checked its checkpoint and Git output: the checkpoint named the active message-field task, but the worker later reported on the completed dependency upgrade while 13 files for the active task remained uncommitted. Both workers resumed after the coordinator restated the full assignment and current worktree state, and both later reported signed pushes. That sequence does not prove compaction caused either switch or that a full restatement was the only way to recover. Lesson refined: match the branch and deliverable in each report to the active assignment. Ask for an early commit and interim report so unfinished work is easier to recover. Make follow-ups to long-running workers self-contained, including the current state and what counts as finished.
+
 ### Changing a worker's model can require a handoff to a replacement thread
 
 - **Date:** 2026-11-28
@@ -374,6 +376,8 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** storing the curve without a duration keeps the skill's warning that the duration is not a device measurement; each platform chooses its duration on a device.
 - **Skill:** supports `reflex-pattern/references/pane-navigation.md`, sections "Motion" and "Set capacity from width, with one threshold". For the web, see the next two entries on how the threshold is consumed.
 
+- **History:** 2026-11-28, a web worker put 11 message-field dimensions in the shared token source and generated CSS, Swift and Kotlin in the same change. The coordinating thread checked generation and reran all five web journeys. A new shared journey checked that the field grew as text wrapped, then cleared and returned to its original height after Send. The iOS and Android measurement helpers were stubbed to throw an explicit unimplemented error; neither native host ran the new journey. The web worker's separate Chromium checks and recording showed the Send control moving beneath the field. Height alone could not distinguish the new layout because the old field grew too. Lesson added: keep shared dimensions in one token source and shared behaviour in one journey with explicit gaps for unported hosts. Check geometry separately for layout changes the behaviour assertions cannot distinguish.
+
 ### Measure the web pane container's width from an element that capacity cannot resize
 
 - **Date:** 2026-11-28
@@ -458,6 +462,8 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **What happened:** a real app proposed an exact Cloudflare Worker Custom Domain for a second web app under a parent serving another Worker's named branch previews. The exact hostname would serve the second Worker's active deployment, not a per-branch Preview. The live checks ran before cutover: the proposed name and an existing sibling both redirected to Access, which did not identify the Worker behind it. No exact binding or precedence over a future same-name branch preview was verified. The installed Wrangler 4.166.0 source set DNS and origin override flags when stdout was not a terminal. No live override was attempted. A tested deploy guard refused that non-interactive path; an interactive dry run passed. An API probe simulating the browser's preflight returned 405 without CORS allow headers. Reusing production sign-in and API configuration raised a risk of production sessions and data; no signed-in run or same-origin proxy was tested.
 - **Lesson:** choose the preview's sign-in instance and API environment before choosing its hostname. Verify routing, Access and TLS after cutover, including a sibling preview. Refuse unattended custom-domain changes when the pinned deploy tool would override conflicts. Test browser CORS separately from token-origin validation. If direct authenticated requests are not permitted, verify a same-origin proxy preserves streaming before relying on it.
 - **Skill:** related to `reflex-pattern/references/web-target.md`, section "What to verify before claiming the web target". Keep vendor routing and CLI details in the field log; no claim of a deployed preview or working sign-in.
+
+- **History:** 2026-11-28, the preview thread deployed the exact Custom Domain and checked its attachment through the provider API. Before attachment the hostname redirected unauthenticated visitors to Access. Immediately afterwards it returned 200 without sign-in, while the sibling preview still redirected to Access. The field-log maintainer checked both probe outputs; the coordinating thread independently confirmed the 200 after redeployment. The returned HTML matched the already-public sample build. No signed-in test or Access fix was shown. The idea that the original challenge came from the first Worker's wildcard preview layer is suspected: the effective Access policy could not be inspected. Lesson added: identify which layer enforces access before moving a hostname and probe it without credentials immediately after the move. An earlier redirect does not prove the new binding is protected.
 
 ## iOS and the iPhone Duo simulator
 
@@ -783,6 +789,14 @@ These entries began with a read-only research pass, on 2026-11-28, into adopting
 - **History:** 2026-11-28, the Android host does the same for an unreleased library build: a fetch script, called by the build, downloads one CI run's artifact and checks it against a pinned SHA-256, so moving to the published release changes only the pinned constants (observed: run from a clean folder, it fetched and verified 81 MB; the pin's source run is the Android thread's report).
 
 - **History:** 2026-11-28, the Android host moved from the CI artifact to the published Maven archive. The coordinating thread checked that the upstream source trees matched and that the fetch script verified the release archive against the new SHA-256 pin. The source locator and checksum changed, along with Gradle pins and fetch-script cleanup. A clean build, five instrumented tests and four shared journeys passed on the coordinator's rerun. The old and new APKs had the same byte count (281,682,055) and native-library inventory; nobody compared the APK bytes. Lesson added: use a checksum-pinned CI artifact to verify the consumer before publication, then verify the release pin with the same consumer checks. Matching file sizes and inventories do not prove binary identity.
+
+### A pinned sibling dependency needs its own test checkout
+
+- **Date:** 2026-11-28
+- **Strength:** observed by the coordinating thread in the pin-check failure and both passing reruns.
+- **What happened:** a web behaviour suite expected a sibling library checkout at an exact commit. The shared checkout had moved, so the suite refused to run on two unrelated branches. The coordinator created a detached worktree at the pinned commit and passed its path to the suite. Both reruns passed six tests, without changing the shared checkout or relaxing the pin.
+- **Lesson:** give a suite that depends on another repository its own pinned checkout or worktree. Keep the revision check. Do not make another worker's checkout state a test prerequisite.
+- **Skill:** extends `reflex-pattern/references/shared-tests.md`, section "CI and delivery". Proposed change: provision an isolated dependency checkout for suites with a source pin; automatic provisioning was not implemented in this run.
 
 ### Prove a new library links and runs before building a screen on it
 
