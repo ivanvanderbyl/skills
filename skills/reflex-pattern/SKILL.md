@@ -79,6 +79,8 @@ Use SwiftJava for the in-process Swift/Kotlin boundary regardless of core size. 
 - Generated UI, rich text or embedded web content, only when present: [Rich native content](references/rich-content.md)
 - A failing boundary: [Troubleshooting](references/troubleshooting.md)
 
+For a pill-shaped button, chip, tag or badge, apply two rules on every target. A label beside a round end gets extra space of the end's radius times `1 - π/4`. An icon beside a round end sits the same distance from the top, the bottom and the end. Derive both from the shared design tokens for the control's padding, so every target computes the same control. The `designing-interfaces` skill in the same repository as this one has the CSS for the web target, the conditions the formulas depend on and the measurements that confirm them. When it is installed beside this skill, read its `SKILL.md` before styling the control. The rules were measured in a browser only; applying them on iOS and Android is this skill's extension, so say so when you report.
+
 ## Implement one production path
 
 1. **Define authority and write policy.** Distinguish transient view state, durable local data and server-authoritative data. Specify which operations work offline and which require an online decision. Choose domain-specific conflict behaviour.

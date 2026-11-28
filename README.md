@@ -58,6 +58,8 @@ Each run starts from the project's `.reflex/` directory. The bundled `scripts/re
 
 Its design guideline for navigation is the Duo pattern's rule applied to every target: the core owns one window over an ordered path of panes, and each host sets how many panes fit from its width. The iPhone rule is checked against the reference clips; the Android and web mapping is taken from vendor documentation and has not been run on a device.
 
+For pill-shaped controls the skill states the two spacing rules and points to the designing-interfaces skill for the web CSS. Those rules were measured in a browser only, not on iOS or Android.
+
 The skill covers fresh projects, combining repositories and preserving an existing Apple package during migration. Its supporting references describe typed Swift/Kotlin contracts, native storage and migrations, sync recovery, API ownership, authentication, background work, platform services and testing. The guidance recommends architecture and verification steps; it does not supply a prebuilt application framework or sync engine.
 
 ## Lay out an app for iPhone Duo
