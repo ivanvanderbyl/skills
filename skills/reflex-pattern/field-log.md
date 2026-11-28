@@ -349,6 +349,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** a fold is settled when exactly one display is active, not when the target display first becomes active.
 - **Skill:** missing from `duo-pattern/SKILL.md`, section "Verify". Proposed change: add the settle condition.
 
+### Hosted iOS simulator sessions cannot press Enter; tap the keyboard's return key instead
+
+- **Date:** 2026-11-28
+- **Strength:** observed (the `press('Enter')` failure, in the iOS thread's transcript); reported (that the software keyboard's return key appears as a button with test ID `Search` under `.submitLabel(.search)` and that tapping it submits and dismisses the keyboard: the rerun using it had not finished when the iOS thread reported, and the snapshot line was not seen in output); suspected (that other submit labels appear as `Return` or `Send` the same way: inferred, never inspected).
+- **What happened:** in a shared journey on a hosted iPhone Duo simulator (iOS 27.2, `e2e` 0.22.0, `@e2e-dev/mobile` 0.12.5, a Limrun direct session), `fill('stores')` on a SwiftUI search field ran without error, then `press('Enter')` failed: `UNSUPPORTED_CAPABILITY: perform press failed: keyboard enter is not supported on this device Hint: Limrun iOS direct sessions do not expose keyboard actions.` The iOS thread changed the platform helper to tap the software keyboard's return key, which it says the accessibility tree exposes as `button "search" testid="Search"` because the field uses `.submitLabel(.search)`, when that key is visible.
+- **Lesson:** keyboard key actions are a driver capability that differs by host; keep submitting a field inside the per-platform helper, and on hosted iOS sessions tap the on-screen return key. A field's submit label decides that key's name, so the helper depends on it.
+- **Skill:** missing from `reflex-pattern/references/shared-tests.md`, section "Shared e2e mobile journeys", which already lists other driver gaps (such as `setNetwork('offline')` on iOS). Proposed change, once the tap is observed to submit: add keyboard Enter on hosted iOS sessions to that list, with the return-key route.
+
 ### The iPhone Duo reserves an 84 pt trailing safe area on iOS 27.2
 
 - **Date:** 2026-11-28
