@@ -95,7 +95,7 @@ $designing-interfaces review this prompt input against the rules
 
 The same skill has a reference for the message field of a chat or AI interface. On one line the field is a pill with Attach and Send inside it. When the text wraps, the editor takes a full upper row and the two controls move to a lower row. The text region stops growing at a cap and scrolls, so the controls stay visible. Stop takes Send's place while a reply runs.
 
-The rules and reference sizes come from a written measurement guide for one production web prompt input. The reference's own CSS and script are a separate minimal implementation, and its layout was measured in Chromium 157 at two widths. Keyboard handling, Stop, attachments and focus rings were not run on it, and nothing was checked with a phone keyboard or on iOS or Android.
+The rules and reference sizes come from a written measurement guide for one production web prompt input. The reference's own CSS and script are a separate minimal implementation, and its layout was measured in Chromium 157 at two widths. The reference also names a colour role for each part, without colour values. Keyboard handling, Stop, attachments, focus rings and the colour roles were not run on it, and nothing was checked with a phone keyboard or on iOS or Android.
 
 ## Start a watch
 

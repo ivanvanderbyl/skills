@@ -132,6 +132,20 @@ These values come from one production web prompt input. Keep the relationships a
 - Width in a conversation: a centred column of at most 704px with 16px side gutters, 16px above the bottom of the pane.
 - Height changes have no transition.
 
+## Colour roles
+
+Give each part one colour role, and take the value for each theme from the project's tokens. These are the roles the measured prompt input uses in its light and dark themes.
+
+- **Shell surface:** the floating surface colour, the one the project uses for popovers and menus.
+- **Shell edge:** the border colour, drawn as the 1px shadow spread. A floating shell adds a large soft shadow outside that edge.
+- **Draft text and the Stop glyph:** the foreground colour.
+- **Placeholder and the idle Attach glyph:** the muted foreground colour. Both use the same role.
+- **Send:** the fill is the primary action colour, and the arrow is that colour's foreground. Hover keeps the fill and adds a small shadow.
+- **Disabled Send:** a neutral fill with a muted neutral glyph.
+- **Attach and Stop:** no fill when idle. Hover adds a neutral fill, and the glyph takes the foreground colour.
+- **Shell focus ring:** 2px of the primary action colour at 12% opacity.
+- **Send keyboard focus ring:** 3px of the project's focus ring colour, separate from the shell's ring.
+
 ## Check the result
 
 Measure the boxes in a browser with `getBoundingClientRect()`. Expected values are for the default properties and a 16px root font size.
@@ -148,4 +162,4 @@ The rules and the reference dimensions come from a written measurement guide for
 
 The CSS, markup and script in this file are a separate minimal implementation of the layout rules. The values in "Check the result" were measured on it in Chromium 157 at 390px and 1280px viewport widths, with the text set by script.
 
-Not checked on this implementation: typed and pasted input, Enter and input-method handling, Stop, attachments, focus rings and the transcript offset. Not checked by either source: a phone keyboard, iOS, Android and browsers other than Chromium.
+Not checked on this implementation: typed and pasted input, Enter and input-method handling, Stop, attachments, focus rings, the colour roles and the transcript offset. The test page used placeholder colours. Not checked by either source: a phone keyboard, iOS, Android and browsers other than Chromium.
