@@ -14,12 +14,14 @@ Contents: the run loop, the state directory, product context, targets and work i
 6. After each executed check, save its raw output in the run's evidence directory and record it with `receipt`. Write reasoning, hypotheses and failed attempts in the run record as you go, so an interrupted session leaves them behind.
 7. Write the run record's `Did`, `Not done` and `Next action` sections, then run `finish --outcome complete|partial|blocked|no-change`.
 
+`next` also reports `skill_copy`: a digest of this skill's files beside the one recorded when the state was last initialised or migrated. When they differ, a different copy of the skill wrote the state, newer or older. Compare the copy you are running with the skill's source before following it, then run `init` to record it. A project that vendors the skill should also record the source revision it copied, in a lock file or its guidance file.
+
 Exit code 2 means the helper refused the request until the step named in its message is taken. Take that step; do not edit `ledger.json` or the generated block of `status.md` by hand to get past it. Exit code 1 means invalid input or unreadable state.
 
 `next` reports one of these phases:
 
 - `uninitialized`: no state exists. Inspect existing plans and records, then run `init`.
-- `legacy`: state from schema 1. Run `migrate`. It adds the ledger and product context and keeps every record; re-enter tracked work with `item`, and record a receipt only after rerunning a check.
+- `legacy`: state from schema 1. Run `migrate`. It adds the ledger and product context and keeps every record; re-enter tracked work with `item`, and record a receipt only after rerunning a check. It refuses while the decisions file has headings it cannot count, such as `## D1 · Title`: rename them to `## D-NNN · Title` in their order, add a line mapping old names to new, and run it again.
 - `setup`: no app target is declared.
 - `inventory`: no work item exists.
 - `slice`: no item has passed every required check on every target. One item is active until one does.
@@ -57,9 +59,9 @@ reflex_state.py target --repo <root> --name ios --inputs 'platforms/apple/**'
 reflex_state.py target --repo <root> --name android --inputs 'platforms/android/**' 'Sources/AppBridge/**'
 ```
 
-Add `web` or any other target the same way. Include the façade, generated bindings' configuration and the shared journey tests in the target they affect. Globs decide staleness: a glob that is too narrow lets a result outlive the change that broke it.
+Add `web` or any other target the same way. Include the façade, generated bindings' configuration and the shared journey tests in the target they affect. Globs decide staleness: a glob that is too narrow lets a result outlive the change that broke it, and one that is too wide reopens passes that nothing touched. Keep a shared journey's per-platform helpers in one file per platform, listed only in that platform's target, so editing the iOS helper does not make the web pass stale.
 
-A work item is one feature or journey with one acceptance result that holds on every target:
+A work item is one feature or journey with one acceptance result that holds on every target. Name the state the result applies in, such as "in a new conversation": a shared journey proves only the acceptance text, so hosts that fill the unspecified state differently all pass while the product differs.
 
 ```sh
 reflex_state.py item --repo <root> --title "Rename a record" --acceptance "The new title shows after relaunch" --ui-id record.title --ui-id record.save --state active
@@ -67,7 +69,7 @@ reflex_state.py item --repo <root> --title "Rename a record" --acceptance "The n
 
 - Items get IDs (`F-001`) that never change. Cite them in run records, decisions and commits.
 - Every item requires `core:unit` and one `<target>:journey` per app target. Add stricter checks with `--require`, such as `android:binding` for an installed SwiftJava call, `ios:store` for a real migration, or `android:motion`. The kinds are unit, integration, binding, store, journey, visual and motion.
-- `--ui-id` names an identifier every UI target must use. Define it once, in the core or in a file every target reads. `next` reports a target when the identifier appears in neither that target's sources nor the core's.
+- `--ui-id` names an identifier every UI target must use. Define it once, in the core or in a file every target reads. `next` reports a target when the identifier appears in neither that target's sources nor the core's. Define an item's identifiers in its first core change; until then most of the attention list is `identifier-missing` noise.
 - Adding a target makes every item require it. Dropping an item, or waiving one check with `waive`, needs the ID of a decision the user or a cited source settled. An assumption does not qualify.
 
 ## Receipts
@@ -83,6 +85,8 @@ reflex_state.py receipt --repo <root> --item F-001 --check android:journey --res
 - Each receipt stores a digest of the target's sources, the core's sources and the item's acceptance text. When any of them change, the helper reports the pass as `stale` and the check must run again. A change to the core therefore reopens every target; that is the mechanism that keeps the surfaces consistent. Edited or deleted evidence also makes a pass stale.
 - State the limits of a pass in `--note`: simulator or device, debug or release, which data was synthetic. Report states as the helper prints them. `not-run` and `stale` are never "probably fine".
 - Receipts are appended and never removed, so an earlier failure stays visible after a later pass.
+- Record `--environment` that the project's setup script reproduces. A check that a second machine prepared by that setup cannot rerun, because a tool such as `zip` or `adb` was installed by hand, is weaker evidence than it looks.
+- When a core change makes earlier items stale, rerun them once on the slice's final tree rather than after every intermediate change. The slice is not done until they pass.
 
 ## Decisions
 
@@ -95,6 +99,8 @@ reflex_state.py decide --repo <root> --title "Web reads records but does not edi
 - Authority is `user` (quote their words), `source` (a file and line), `vendor` (a URL and access date), `experiment` (an evidence path) or `assumption`.
 - Use `assumption` for a default chosen without asking. It is recorded as `assumed`, `next` lists it every run, and the final reply must name it. Turn it into an accepted decision with `--confirms D-NNN` and the user's words.
 - Change a decision by appending a new one with `--supersedes D-NNN`. Never edit an earlier entry.
+- A validation or rejection rule the core introduces, such as refusing to open details outside one page, is product behaviour. Record it, as an assumption unless the user chose it.
+- A placement or layout chosen to suit a test device or driver limit is a difference between targets. Record it with the limit as its reason and the limit going away as its revisit condition, and reproduce the limit before a second feature is shaped around it.
 - Keep an accepted decision when this run merely lacks the tools to reproduce its evidence. Missing access is a blocker to record, not a reason to choose a new architecture.
 - State which behaviour was observed in this app and which is only documented by a vendor.
 
@@ -112,12 +118,18 @@ In the final reply, state the outcome, what was verified on which target, what i
 
 ## Adopting existing records
 
-Before `init`, look for existing plans, architecture decisions and validation documents. Adopt them with `init --status-doc docs/port-status.md --decisions-doc docs/architecture-decisions.md` so the project keeps one of each. The helper adds its generated block to an adopted status document and leaves the rest alone. Entries in an adopted decisions document count only when they use the `## D-NNN · Title` heading that `decide` writes. Pass `--state-dir` on every command when the project keeps state somewhere other than `.reflex`.
+Before `init`, look for existing plans, architecture decisions and validation documents. Adopt them with `init --status-doc docs/port-status.md --decisions-doc docs/architecture-decisions.md` so the project keeps one of each. The helper adds its generated block to an adopted status document and leaves the rest alone. Entries in an adopted decisions document count only when they use the `## D-NNN · Title` heading that `decide` writes. `decide` refuses while the file holds other `## D` headings, so rename them first. Pass `--state-dir` on every command when the project keeps state somewhere other than `.reflex`.
 
 ## Several repositories or workers
 
 - When the Apple and Android apps live in separate repositories, keep one state directory in the repository that owns the core. Record the other repository's URL, revision and the consumed artifact version in each receipt's `--environment`, and put a pointer to the state directory in the other repository's guidance file.
 - The helper does not lock. One coordinator runs `start`, `receipt` and `finish`. Parallel workers save evidence files and report results to the coordinator.
+- Give workers one drop directory, such as `.reflex/evidence/incoming/`, and a fixed file name, such as `<item>-<target>-<kind>.txt`, for the raw output of their final check. Everything else under the state directory is the coordinator's. Commit a README in the drop directory so moving evidence out never empties it: git treats an emptied directory as renamed and moves other threads' new files on merge.
+- Record receipts on one branch that contains the worker's sources, and never hand-merge `ledger.json`. With one branch per target, merge the branches in a chain in the order they finish, and rerun every check once on the last branch, which is the one tree holding every target.
+- Before recording a worker's pass, rerun each check the coordinator can reach, keep both outputs, and read the worker's diff against its brief, not only its report.
+- Start each slice with a core-only task. Ask it for the exact public additions every façade must map, as a short listing, and each rule it adds with its reason in one line; brief the hosts from that report. Feed workarounds the hosts made in the previous slice into it.
+- In worker briefs: report at the end of every turn, including one that ends on a plan or a question, so silence means still working. Stop before changing build or distribution settings (device families, orientations, deployment targets, entitlements); propose them for a decision. When replacing system chrome, list the controls each replaced bar hosted and where each went. Report, do not work around, each place a core rejection fires.
+- Give a shared test file one owner. The owner pushes it early with a per-platform helper whose branches throw an error stating each platform's contract until filled; other workers fill only their own branch, and nobody commits a call for another platform that nobody has run. Review the journey before other targets build against it.
 
 ## Limits of the helper
 

@@ -119,6 +119,17 @@ struct Invariants {
         #expect(w.visible == [.sidebar, list])
     }
 
+    /// A narrow sidebar drawn over a slid-aside page needs to know which page.
+    @Test func nextHiddenIsThePaneForwardWouldShow() {
+        var w = window([.sidebar, list, chat], showing: chat, capacity: 1)
+        #expect(w.nextHidden == nil)
+        w.back()
+        #expect(w.nextHidden == chat)
+        w.back()
+        #expect(w.visible == [.sidebar])
+        #expect(w.nextHidden == list)
+    }
+
     @Test func forwardStopsAtTheEndOfThePath() {
         var w = window([.sidebar, chat], showing: chat, capacity: 1)
         #expect(w.canGoForward == false)

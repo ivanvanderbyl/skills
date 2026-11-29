@@ -36,3 +36,5 @@ grep -rn 'UIHinge' "$SDK/System/Library/Frameworks/UIKit.framework/Headers"
 ## Simulator
 
 The iPhone Duo simulator has two integrated displays. In `xcrun simctl io <device> enumerate` they are screen 1 (1398 × 2034) and screen 3 (2007 × 2853), both at scale 3. Screen 1 showed the app in the closed pose, so it is the outer display; screen 3 is taken to be the inner one from its size, and its screenshot is black while the device is closed. Pass `--display=1` or `--display=3` to `simctl io <device> screenshot`.
+
+On Limrun's hosted simulators with `e2e` 0.22.0, `@e2e-dev/mobile` 0.12.5 exposes `device.fold('open' | 'closed')`, but `agent-device` 0.21.35's iOS interactor for the hosted service does not implement it; only the local macOS fold helper does. `@e2e-dev/limrun` 0.2.3 types `ios.model` as `'iphone' | 'ipad'` and forwards `'iphone-duo'` at runtime. A working journey passed the model with a type cast and drove the hinge with the vendor's client, `setHingeAngle(0 | 180)` in `@limrun/api` 0.69.2, then polled the fold state until it settled. Both workarounds depend on driver internals; recheck them after an upgrade.

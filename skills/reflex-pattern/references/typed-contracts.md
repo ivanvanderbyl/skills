@@ -94,6 +94,8 @@ public protocol RecordSession {
 }
 ```
 
+Observed with `jextract --mode=jni` at swift-java 0.7.0: write an explicit type on every exported declaration, because the extractor reads syntax without type-checking and skips `public static let shared = Names()`; give the module and its public types different names, or the module's loader class overwrites the type's Java file; keep generic internals such as `PaneWindow` out with `swiftFilterExclude` and export a concrete wrapper; and set `javaSourceLevel` to 17 or later, whose records and sealed interfaces Android Gradle Plugin desugars at `minSdk` 26. Prefer a concrete enum over an optional in snapshots. A library core that other apps embed should accept an opaque host reference beside its own identifiers, so a host with another identifier scheme needs no lookup table.
+
 Add an explicit observation/effect-delivery API for the feature. Keep state transitions in the production owner. Do not reconstruct the reducer in Kotlin to make a wrapper easier to generate.
 
 ## Preserve operation identity and validation

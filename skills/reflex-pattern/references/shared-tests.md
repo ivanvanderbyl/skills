@@ -104,6 +104,12 @@ Match the repository's tracked directory case exactly in test globs and scripts.
 
 Prefer shared accessible names and roles. Where a stable ID is needed, set SwiftUI's accessibility identifier and Compose's test tag to the same value. Enable Compose `testTagsAsResourceId` at the Android root so the accessibility driver can read those tags.
 
+Assert text on a leaf element with its own identifier, such as a pane's heading, never on a container. With `e2e` 0.22.0, `toContainText` reads the matched node's own text on mobile (its `AXLabel` on iOS, its own text node on Android) and `innerText`, including descendants, on the web. A container assertion therefore proves the rendered heading on the web but only a label the host set on mobile, and setting container text to make it pass bends accessibility for the driver.
+
+Give a journey expectations the app did not supply. Take expected values from constants in the journey, or from the per-platform helper when a target generates its data, not from the screen. Select items by exact identifier, not by position, and choose one that a plausible wrong implementation, such as always opening the first row, would miss. Never change how the app exposes accessibility to suit the driver.
+
+Keep engine-specific fixtures inside per-platform helpers. `e2e` throws `UNSUPPORTED_CAPABILITY` on the first read of a fixture the active engine lacks, so a shared journey that destructures `{ browser, device }` fails on every target; check `fixtures.platform` and read `browser` or `device` only on its own branch. Keyboard key actions also differ by host: hosted iOS simulator sessions reject `press('Enter')`, so submit a field inside the helper. Check that the driver implements a capability on the host you will run, not only that the test API exposes it.
+
 Use exact locators and retrying assertions for required CI regression tests. These tests need no model key when they have no agent steps. Agent actions can support exploration and visual judgements, with an assertion after each meaningful goal. Do not accept an agent's successful action as proof that the intended state appeared.
 
 Reset fixture state and device settings between journeys. Keep iOS/Android differences explicit where the driver lacks a capability. An immediate negative visibility query does not prove that an asynchronous system clipboard overlay will stay absent. For an Android copy flow that shows this overlay, condition-wait for its native window to appear, dismiss it, then condition-wait for the actual SystemUI window to disappear before focusing the editor. A returned dismissal tap is not proof of window absence. When clipboard reading is unavailable, verify copied content through a real native paste and exact editor read-back, including Unicode and terminal newlines. Keep OS workarounds in the test harness; do not add product hooks for them. The documented mobile API cannot put an iOS simulator offline through `setNetwork('offline')`; do not silently skip a shared network requirement or replace it with Android-only evidence.
@@ -111,6 +117,8 @@ Reset fixture state and device settings between journeys. Keep iOS/Android diffe
 Reserve each simulator/emulator for one active worker. Independent source work can run concurrently, but two runners launching or reinstalling on the same device invalidate each other's state. Give each run a distinct evidence directory.
 
 ## Native and visual checks
+
+An identifier on a control does not guarantee the control reaches the accessibility tree; a journey that taps every control finds the one that does not. When a control is missing, change one thing at a time and confirm the snapshot covers the whole screen before trusting an absent node.
 
 Keep native tests for input paths the shared driver cannot exercise, including marked-text composition and hardware-key lifecycle when relevant. Preserve macOS checks if the product supports it.
 
@@ -125,6 +133,8 @@ For repeated editable items, retain focus through a real reorder and continue ed
 ## CI and delivery
 
 Write results into the project's [evidence and continuation record](evidence-and-resumption.md), with source/input identity, target, exact selection, executed/skipped counts, artifact links and unrun required checks. Reconcile discovery and receipts before updating a status row. Carry unfinished checks into the next action instead of losing them at the end of a session.
+
+Put every tool a check needs, including host-side tools for hosted devices such as `zip` and `adb`, in the project's setup script, and treat a coordinator's rerun on a fresh machine as the test of that script.
 
 Build each app before its device job. Require the shared test selection to execute on both targets and report their results separately. Fail missing targets, unbuilt artifacts and unexpected skips. Keep behavior failures separate from runner/device setup failures without turning either into a pass.
 

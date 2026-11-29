@@ -30,6 +30,7 @@ GEN_START = "<!-- reflex:generated:start -->"
 GEN_END = "<!-- reflex:generated:end -->"
 INCOMPLETE = "<!-- reflex:incomplete"
 ATTENTION_LIMIT = 25
+SKILL_DIR = Path(__file__).resolve().parent.parent
 PLACEHOLDERS = {
     "Did": "No work recorded yet.",
     "Not done": "Not recorded yet.",
@@ -122,6 +123,33 @@ def resolve_paths(repo, names):
     return paths
 
 
+def skill_copy():
+    """A digest of this skill's files, so a run can tell that another copy wrote the state."""
+    digest = hashlib.sha256()
+    for path in sorted(SKILL_DIR.rglob("*")):
+        parts = path.relative_to(SKILL_DIR).parts
+        if path.is_file() and path.name != "field-log.md" and "__pycache__" not in parts and not any(part.startswith(".") for part in parts):
+            digest.update("/".join(parts).encode("utf-8") + b"\0" + path.read_bytes() + b"\0")
+    return {"digest": digest.hexdigest()[:16], "recorded": now().strftime("%Y-%m-%d")}
+
+
+def unreadable_decisions(path):
+    """Decision headings that `decide` and `next` cannot count, such as `## D1 · Title`."""
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    return [line for line in re.findall(r"(?m)^## D-?\d+\b.*$", text) if not re.match(r"## D-\d+ · ", line)]
+
+
+def refuse_unreadable_decisions(path, command):
+    headings = unreadable_decisions(path)
+    if headings:
+        raise Refused(
+            "%s cannot count these decision headings, so it would reuse their numbers: %s. "
+            "Rename each to `## D-NNN · Title`, keeping their order (D1 becomes D-001), update references to the old names, "
+            "and add a line to the file that maps each old name to its new one. Then run `%s` again."
+            % (command, "; ".join(headings), command)
+        )
+
+
 def save_ledger(paths, ledger):
     write_atomic(paths["ledger"], json.dumps(ledger, indent=2, ensure_ascii=False) + "\n")
 
@@ -190,11 +218,13 @@ def command_init(repo, state_dir, args):
                 raise ValueError("The manifest already owns " + key + "; reconcile its mapping deliberately")
     else:
         data = {"schema_version": VERSION, "paths": default_paths(prefix, args.status_doc, args.decisions_doc), "targets": {}}
+    data["skill"] = skill_copy()
     paths, created = create_records(repo, state_dir, data)
-    if create_text(state_dir / "manifest.json", json.dumps(data, indent=2) + "\n"):
+    if not (state_dir / "manifest.json").is_file():
         created.append((state_dir / "manifest.json").relative_to(repo).as_posix())
+    write_atomic(state_dir / "manifest.json", json.dumps(data, indent=2) + "\n")
     render_status(repo, state_dir, data, paths, load_state(repo, state_dir)[2])
-    return {"created": created, "preserved_existing_files": True, "next": "Declare each target with `target`, then run `next`."}
+    return {"created": created, "preserved_existing_files": True, "skill_copy": data["skill"], "next": "Declare each target with `target`, then run `next`."}
 
 
 def command_migrate(repo, state_dir, args):
@@ -205,8 +235,9 @@ def command_migrate(repo, state_dir, args):
         return {"migrated": False, "reason": "State already uses schema %s." % VERSION}
     if existing["schema_version"] != 1 or set(existing.get("paths", {})) != {"status", "decisions", "runs", "evidence"}:
         raise ValueError("Only an intact schema 1 manifest can be migrated; inspect this one by hand")
+    refuse_unreadable_decisions(local_path(repo, existing["paths"]["decisions"]), "migrate")
     prefix = state_dir.relative_to(repo).as_posix()
-    data = {"schema_version": VERSION, "paths": dict(default_paths(prefix), **existing["paths"]), "targets": {}}
+    data = {"schema_version": VERSION, "paths": dict(default_paths(prefix), **existing["paths"]), "targets": {}, "skill": skill_copy()}
     paths, created = create_records(repo, state_dir, data)
     write_atomic(state_dir / "manifest.json", json.dumps(data, indent=2) + "\n")
     render_status(repo, state_dir, data, paths, {"schema_version": VERSION, "items": []})
@@ -637,6 +668,7 @@ def command_waive(repo, state_dir, args):
 
 def command_decide(repo, state_dir, args):
     manifest, paths, ledger = load_state(repo, state_dir)
+    refuse_unreadable_decisions(paths["decisions"], "decide")
     decisions = read_decisions(paths)
     known = {decision["id"] for decision in decisions}
     for reference in (args.supersedes, args.confirms):
@@ -735,6 +767,13 @@ def command_next(repo, state_dir, args):
         view["do"] = "Run %s is still open. If this session opened it, continue it. Otherwise read its record, reconcile it with the tree and run `start --interrupted %s`. Then: %s" % (ids, ids, view["do"])
     elif view["interrupted_since_handoff"]:
         view["do"] = "Read the interrupted run records (%s) and reconcile their unrecorded work with the tree. Then: %s" % (", ".join(view["interrupted_since_handoff"]), view["do"])
+    recorded, current = manifest.get("skill"), skill_copy()
+    view["skill_copy"] = {"digest": current["digest"], "recorded_digest": (recorded or {}).get("digest"), "recorded_on": (recorded or {}).get("recorded")}
+    if not recorded:
+        view["do"] = "The state does not record which copy of this skill wrote it; run `init` to record this one. Then: " + view["do"]
+    elif recorded.get("digest") != current["digest"]:
+        view["do"] = ("This copy of the skill differs from the one that last recorded this state (on %s). It may be newer or older: compare it with the skill's source, "
+                      "read the references this step needs, then run `init` to record this copy. Then: %s" % (recorded.get("recorded"), view["do"]))
     return view
 
 
@@ -750,7 +789,7 @@ def main():
         sub.set_defaults(handler=handler)
         return sub
 
-    sub = add("init", command_init, "Create missing state files. Never overwrites a record.")
+    sub = add("init", command_init, "Create missing state files and record which copy of this skill is in use. Never overwrites a record.")
     sub.add_argument("--status-doc", help="Existing status document to adopt, relative to the repository")
     sub.add_argument("--decisions-doc", help="Existing decisions document to adopt, relative to the repository")
     add("migrate", command_migrate, "Upgrade schema 1 state in place, keeping every record.")
