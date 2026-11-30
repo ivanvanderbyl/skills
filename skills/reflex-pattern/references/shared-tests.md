@@ -27,6 +27,8 @@ Useful journey boundaries include successful submission, partial failure, cancel
 
 Make identifiers, time and fixture effect delivery deterministic. Wait for the expected state with bounded polling or an explicit fixture clock. Return the failed action, expected state, observed state and fixture identity on failure. Do not use sleeps to make a journey pass.
 
+For a hand-written port, have someone other than the port author choose additional inputs. Run them through both headless interfaces and compare complete outputs. Keep the cases with the reference revision and its outputs. If the reference is wrong, record why and assert the port's intended output instead of skipping the case or copying the bug. Revisit that difference when regenerating the fixture.
+
 ## SwiftJava native API compatibility
 
 Generate Java wrappers and Swift JNI glue from the production façade with pinned SwiftJava tooling and support runtimes. Verify regeneration produces no unexplained drift. Compile an independent Kotlin consumer of the exported API, then run representative calls in an installed Android app. A Swift-only test or successful wrapper compilation does not establish JNI behaviour.
@@ -40,6 +42,8 @@ When migrating a manual buffer ABI, retain allocation/release and cancelled-hand
 ## Serialized API and storage compatibility
 
 For network protocols, persisted outbox payloads and other retained serialized formats, run shared vectors through their actual codecs. Cover presence/clear semantics, unknown values, numeric/decimal/time precision, malformed data and supported old/new readers and writers. Keep schema regeneration checks when that boundary uses generated schemas. These checks verify the serialized format; they do not replace native binding or database migration tests.
+
+Before briefing hosts on a persisted feature, write through the real service against a test database. After commit, assert the value through each read API the hosts will use, such as both list and detail. If the feature also promises a live event, assert it separately: receiving the event does not prove the next read returns the value. Keep a failing read assertion and report the blocked contract.
 
 ## Native repositories and sync
 
@@ -108,7 +112,9 @@ Assert text on a leaf element with its own identifier, such as a pane's heading,
 
 Give a journey expectations the app did not supply. Take expected values from constants in the journey, or from the per-platform helper when a target generates its data, not from the screen. Select items by exact identifier, not by position, and choose one that a plausible wrong implementation, such as always opening the first row, would miss. Never change how the app exposes accessibility to suit the driver.
 
-Keep engine-specific fixtures inside per-platform helpers. `e2e` throws `UNSUPPORTED_CAPABILITY` on the first read of a fixture the active engine lacks, so a shared journey that destructures `{ browser, device }` fails on every target; check `fixtures.platform` and read `browser` or `device` only on its own branch. Keyboard key actions also differ by host: hosted iOS simulator sessions reject `press('Enter')`, so submit a field inside the helper. Check that the driver implements a capability on the host you will run, not only that the test API exposes it.
+With `e2e` 0.22.0 and 0.23.1, shared callbacks can pass the fixtures object to a helper that checks `fixtures.platform` before reading `browser` or `device`. Reading an unsupported fixture throws. Version 0.25.0 rejects the whole-object callback during collection and requires destructuring; this is not a verified cross-engine recipe for that version. On upgrade, check the installed runner's fixture contract, confirm the intended test-target pairs with `e2e list --reporter json`, then run one shared journey on each declared target before migrating the rest.
+
+Fix driver timing, keyboard and locator problems in the target's journey helper. For example, wait for an enabled control to stop moving before tapping it rather than delaying the control in the app. Hosted iOS simulator sessions reject `press('Enter')`, so submit the field through the on-screen return key. Assert the result of the action before continuing.
 
 Use exact locators and retrying assertions for required CI regression tests. These tests need no model key when they have no agent steps. Agent actions can support exploration and visual judgements, with an assertion after each meaningful goal. Do not accept an agent's successful action as proof that the intended state appeared.
 
