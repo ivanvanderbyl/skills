@@ -36,12 +36,19 @@ To install the interface design skill for pill-shaped controls and prompt inputs
 npx skills add ivanvanderbyl/skills --skill designing-interfaces
 ```
 
+To install the user interface skill for app shells and the Graphical design language:
+
+```sh
+npx skills add ivanvanderbyl/skills --skill user-interface
+```
+
 ## Skills
 
 | Skill | Use it to |
 | --- | --- |
 | [duo-pattern](skills/duo-pattern/SKILL.md) | Lay out and navigate an app for iPhone Duo as a window over an ordered path of panes, so folding keeps the pane the user was on, with a tested Swift state owner and motion values fitted to the reference clip. |
 | [designing-interfaces](skills/designing-interfaces/SKILL.md) | Space pill-shaped buttons, chips, tags, badges, outlined labels and suggested-prompt buttons so a label keeps its padding against a round end and an icon sits concentric with it, using CSS formulas measured in a browser. The rules apply to every web pill and to custom-drawn pills on iOS and Android. Lay out a chat prompt input as a pill that grows into a two-row panel with a capped, scrolling editor. |
+| [user-interface](skills/user-interface/SKILL.md) | Design an app's shell and screens as an accessibility tree first, with every node at one of five depths, placed the same way on web, iOS and Android, then style it with the Graphical tokens and shell controls. Hand the design to another agent with the message template that had another agent rebuild the shell in one pass. |
 | [reflex-pattern](skills/reflex-pattern/SKILL.md) | Design, build, migrate or continue Swift/Android apps, and optionally a web app, with typed core contracts, native persistence adapters, external APIs, offline/online sync, shared tests and resumable project state. |
 | [post-deploy-watch](skills/post-deploy-watch/SKILL.md) | Discover recent merges, verify production exposure, and run a dedicated watch for each PR for at least two complete business dates. |
 
@@ -96,6 +103,18 @@ $designing-interfaces review this prompt input against the rules
 The same skill has a reference for the message field of a chat or AI interface. On one line the field is a pill with Attach and Send inside it. When the text wraps, the editor takes a full upper row and the two controls move to a lower row. The text region stops growing at a cap and scrolls, so the controls stay visible. Stop takes Send's place while a reply runs.
 
 The rules and reference sizes come from a written measurement guide for one production web prompt input. The reference's own CSS and script are a separate minimal implementation, and its layout was measured in Chromium 157 at two widths. The reference also names a colour role for each part, without colour values. Keyboard handling, Stop, attachments, focus rings and the colour roles were not run on it, and nothing was checked with a phone keyboard or on iOS or Android.
+
+## Design an app shell
+
+```text
+$user-interface design this app's shell and screens
+$user-interface port the Graphical design to this SvelteKit app
+$user-interface hand this design to another agent
+```
+
+The skill starts every screen as an accessibility tree. Each node sits at one of five depths: the app frame, navigation, the page, a detail and a transient surface. A platform changes only where a node is placed, never whether it exists. Its reference guide adds a placement table for each platform and width, a page header template, example trees, every Graphical token value, the shell control set and verification steps. A second reference is the handoff message that had another agent rebuild the shell in Go + SvelteKit, with notes on how to reuse it.
+
+The guide was written for one web app and then used to build a second one in SvelteKit. The iOS and Android placements were previewed in a browser, not built natively. The listed contrast gaps are still open, and dark mode values exist but have not been checked on screen.
 
 ## Start a watch
 
