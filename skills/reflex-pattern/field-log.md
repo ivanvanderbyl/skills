@@ -224,6 +224,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** when one host implements a service-backed feature first, have it deliver the scripted service and shared journey as a handoff for the other hosts. Let the fixture control stream progress so the journey can check intermediate states without timing guesses. Record which boundaries were real and keep acceptance that requires a real signed-in turn blocked until that turn runs.
 - **Skill:** relates to `reflex-pattern/references/shared-tests.md` (shared journeys and fixture isolation) and `reflex-pattern/references/evidence-and-resumption.md` (recording evidence by check).
 
+### A leftover fixture server passed the next run's readiness probe
+
+- **Date:** 2026-12-02
+- **Strength:** observed by the coordinating thread, which ran the fixture and probes, inspected the listener and reran the journey. The TLS errors fit a certificate mismatch, but the certificates were not compared directly.
+- **What happened:** a scripted service's teardown stopped the `pnpm exec` wrapper but left the Node listener running. The next service failed to bind with `EADDRINUSE`, yet `curl -k` received `200` from the old listener. The journey failed on a self-signed certificate and an unauthenticated Worker probe returned `502` instead of `401`. After stopping the confirmed leftover listener and hardening the rerun script, the same application revision passed the scripted browser journey, the probe returned `401`, and teardown left no fixture listeners.
+- **Lesson:** require the fixture ports to be free before launch and fail if the new process cannot bind. At teardown, inspect the actual listeners, for example with `ss -ltnpH`, and stop only processes verified to belong to the run. Check that the ports are clear afterwards. An HTTPS probe that skips certificate validation proves only that something answered; it does not identify the server or verify the certificate the client will trust.
+- **Skill:** relates to fixture isolation and repeatable integration runs in `reflex-pattern/references/shared-tests.md`.
+
 ### Start a slice with a core-only change, and brief the hosts from its public additions
 
 - **Date:** 2026-11-28
@@ -729,6 +737,8 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **History:** 2026-11-28, the coordinating thread saw a hosted Xcode core test run pass all 38 tests while a hosted Android Gradle build was still running; Gradle subsequently passed too. The successful overlap was a core test run, not a full iOS app build. Treat serialising Xcode workflows on one account as a precaution, not a proven account-wide limit or a restriction on overlapping Xcode with Gradle. The cause of the earlier two-Xcode-workflow failure remains suspected.
 
 - **History:** 2026-12-01, the coordinating thread's web catalogue check failed with `folder-sync http failed: 403` before the remote build. A scoped Git comparison found the Swift core, generated TypeScript catalogue and sync script unchanged from its earlier passing run. Retrying and moving the sync cache aside did not help. `lim xcode get` reported the instance missing and cleared the local session and cached state. The first attempt after cleanup hit a 58-second timeout; the output did not identify which step was interrupted. A subsequent background run was followed to completion and confirmed that the catalogue matched. The sequence points to stale session state rather than a catalogue mismatch; it does not establish how the instance became unavailable. Lesson added: for a sync or session failure, check that the remote instance exists before diagnosing the code. Give a provisioning retry enough time, follow it to an exit result and preserve the initial failure and retry together in the receipt evidence.
+
+- **History:** 2026-12-02, a separate catalogue check failed before execution with `502 Proxy Error` and a TCP dial `i/o timeout`, not the earlier sync `403`. The coordinating thread ran `lim xcode get` and saw the same timeout while `lim xcode list` still showed the instance as `ready`. The coordinator used the checkout path under `scopes` in `~/.lim/last-instances.json` to identify the remembered instance, deleted only that instance with `lim xcode delete <id>`, and reran the check. A fresh instance confirmed the catalogue matched. Lesson added: a listed status is not a reachability check. Verify ownership by worktree and replace only its unreachable instance; other listed instances can belong to concurrent work. The cause of the proxy timeout was not established.
 
 ### A Limrun Xcode build may reject a timeout flag for an existing instance
 
