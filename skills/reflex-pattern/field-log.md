@@ -275,6 +275,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** after any change to a list that is copied into many places, verify every copy by script (count, own entry, last entry) instead of trusting that each edit command succeeded.
 - **Skill:** outside both skills' guidance; recorded for projects that keep a review list in every stacked pull request.
 
+### A trial merge named the shared helper the client branches had to reconcile
+
+- **Date:** 2026-12-02
+- **Strength:** observed by the coordinating thread, which ran both trial merges and read the results and conflict; suspected that other platform branches would collide at the same guard.
+- **What happened:** before briefing parallel client threads in a real app, the coordinating thread trial-merged the iOS and Android branches onto the intended web base in a scratch worktree. iOS merged cleanly. Adding Android conflicted in one shared end-to-end test helper: one side allowed web and iOS, and the other allowed web and Android. Taking either side unchanged would omit a supported platform. Neither trial merge was pushed.
+- **Lesson:** before asking workers to build on branches that have drifted, trial-merge the intended sequence in a disposable worktree. Name the conflicting file, what each side adds and what to preserve in the brief. A shared guard for unsupported platforms can make independent work collide on one line. Per-platform helper files or a dispatch table keyed by platform are possible alternatives, not tested fixes.
+- **Skill:** relates to `reflex-pattern/references/evidence-and-resumption.md` (coordinating workers) and `reflex-pattern/references/shared-tests.md` (per-target helpers).
+
 ## Pane navigation
 
 ### `PaneWindow.swift` dropped into a real core unchanged
@@ -734,6 +742,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **What happened:** in a sandbox whose `gh` is a wrapper script, the token comes from `git credential fill` for the repository that the current directory's `origin` points at, as the script's comment says (\"ask for the repository this checkout's origin points at, as git itself does\"); `--repo` is not consulted. Run from the app's checkout, `gh run download <run-id> --repo <owner>/<library-repo>` failed with `HTTP 404: Not Found` on the library repository's artifacts endpoint, because the token was scoped to the app's repository. The same download without `--repo`, run from a checkout of the library, succeeded and its archive matched the pinned SHA-256. The Android thread proposes running `gh` from a scratch directory that has `git init` and `origin` set to the other repository, so the helper mints that repository's credential without any stored token.
 - **Lesson:** when a sandbox scopes credentials per repository, a 404 from another repository can mean the wrong token rather than a missing resource. Run cross-repository fetches from a directory whose `origin` is that repository, and record that directory in the fetch script, rather than adding a long-lived token.
 - **Skill:** outside both skills' guidance, which is host-neutral; relevant to the entry on fetching a private package for a hosted build Mac and to proving a library's CI artifact in the host, which both fetch across repositories. Proposed change: none; recorded for projects in sandboxes with per-repository credentials.
+
+### A test-mode credential can belong to the wrong tenant
+
+- **Date:** 2026-12-02
+- **Strength:** observed by the coordinating thread, which compared the Clerk publishable key's instance with the provider's application listing and checked the project-scoped configuration. The secret key's tenant was not verified independently.
+- **What happened:** before asking client threads to test sign-in for a real app, the coordinator checked the Clerk configuration inherited from a shared workspace. The publishable key had the expected variable name and test mode, but its encoded instance host matched a different application's development instance. The project had no secrets or environment variables scoped to it. The check caught the mismatch before any sign-in work used the inherited configuration.
+- **Lesson:** before briefing work that depends on a credential, verify its tenant and environment against the intended provider application. A recognised variable name and a working test key do not establish ownership. Use project-scoped credentials where possible. If credentials must be shared at workspace scope, use product-specific names and map them explicitly so another product's defaults cannot be picked up by accident.
+- **Skill:** relates to dependency checks before delegating work in `reflex-pattern/references/evidence-and-resumption.md`. The Clerk check is an example, not a requirement to use Clerk.
 
 ### Python 3.14's `tarfile` refuses the Swift Android SDK archive
 
