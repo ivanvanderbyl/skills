@@ -1,0 +1,4 @@
+interface:
+  display_name: "User Interface"
+  short_description: "Build app shells and screens from an accessibility tree in the Graphical design language"
+  default_prompt: "Use $user-interface to design this app's shell as an accessibility tree and build it in Graphical."
