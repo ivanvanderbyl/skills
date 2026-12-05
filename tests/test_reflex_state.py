@@ -1,5 +1,6 @@
 """Tests for skills/reflex-pattern/scripts/reflex_state.py. Run: python3 -m unittest discover tests"""
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -67,6 +68,119 @@ class SkillCopy(unittest.TestCase):
             self.assertEqual(run(root, "init")[0], 0)
             code, view = run(root, "next")
             self.assertNotIn("differs", view["do"])
+
+
+class Receipts(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.source = self.root / "app.txt"
+        self.source.write_text("before\n")
+        self.ledger = self.root / ".reflex/ledger.json"
+        self.call("init")
+        self.call("target", "--name", "web", "--inputs", "app.txt")
+        self.call("item", "--title", "Open a record", "--acceptance", "Shows the title", "--state", "active")
+        self.started = self.call("start")
+
+    def call(self, *args):
+        code, result = run(self.root, *args)
+        self.assertEqual(code, 0, result)
+        return result
+
+    def test_receipt_without_output_adds_a_line_per_item_and_stales_on_source_change(self):
+        self.call("item", "--title", "Close a record", "--acceptance", "Hides the title")
+        before = self.ledger.read_text()
+        receipt_args = ("receipt", "--item", "F-001", "--item", "F-002", "--check", "web:integration",
+                        "--result", "passed")
+        for options in (("--executed", "1"), ("--command", "run checks", "--executed", "0"),
+                        ("--command", "run checks", "--executed", "2", "--failed", "1")):
+            with self.subTest(options=options):
+                self.assertEqual(run(self.root, *receipt_args, *options)[0], 2)
+                self.assertEqual(self.ledger.read_text(), before)
+        for count in (3, 2):
+            self.call(*receipt_args, "--command", "run\nchecks", "--executed", str(count))
+            after = self.ledger.read_text()
+            self.assertEqual(len(after.splitlines()) - len(before.splitlines()), 2)
+            before = after
+        self.assertEqual([item["receipts"][-1]["command"] for item in json.loads(after)["items"]],
+                         ["run\nchecks", "run\nchecks"])
+        self.assertFalse((self.root / ".reflex/evidence" / self.started["run_id"]).exists())
+        self.assertEqual([row["checks"]["web:integration"] for row in self.call("next")["matrix"]],
+                         ["passed", "passed"])
+        self.source.write_text("after\n")
+        self.assertEqual([row["checks"]["web:integration"] for row in self.call("next")["matrix"]],
+                         ["stale", "stale"])
+
+    def test_compact_evidence_preserves_states_and_only_deletes_eligible_files(self):
+        evidence = self.root / ".reflex/evidence"
+        evidence.mkdir(exist_ok=True)
+        cases = {
+            "journey": ("pass.txt", "passed"),
+            "integration": ("missing.txt", "passed"),
+            "binding": ("changed.txt", "passed"),
+            "store": ("failure.txt", "failed"),
+            "visual": ("screen.png", "passed"),
+            "motion": ("https://example.org/recording", "passed"),
+            "unit": ("app.txt", "passed"),
+        }
+        paths = {}
+        hash_before = hashlib.sha256(b"original\n").hexdigest()
+        for kind, (name, result) in cases.items():
+            if name.startswith("https://") or name == "app.txt":
+                paths[kind] = name
+            else:
+                (evidence / name).write_text("original\n")
+                paths[kind] = (evidence / name).relative_to(self.root).as_posix()
+            self.call("receipt", "--item", "F-001", "--check", "web:" + kind, "--result", result,
+                      "--command", "run checks", "--executed", "1", "--note", "details", "--evidence", paths[kind])
+        (evidence / "missing.txt").unlink()
+        (evidence / "changed.txt").write_text("different\n")
+        orphan = evidence / "incoming" / "orphan.txt"
+        orphan.parent.mkdir()
+        orphan.write_text("orphan\n")
+        (orphan.parent / "keep.png").write_text("image\n")
+        before = self.call("next")
+        self.assertEqual(before["matrix"][0]["checks"], {
+            "web:journey": "passed", "web:integration": "stale", "web:binding": "stale",
+            "web:store": "failed", "web:visual": "passed", "web:motion": "passed", "web:unit": "passed",
+        })
+
+        # A normal write compacts schema-2 JSON without migrating file evidence.
+        legacy = json.loads(self.ledger.read_text())
+        self.ledger.write_text(json.dumps(legacy, indent=2) + "\n")
+        self.assertEqual(self.call("next"), before)
+        self.call("item", "--id", "F-001")
+        self.assertEqual(json.loads(self.ledger.read_text()), legacy)
+        self.assertEqual(self.call("next"), before)
+
+        report = self.call("compact-evidence", "--keep", "*.png")
+        self.assertEqual(set(report["removed"]), {paths["journey"], paths["store"]})
+        self.assertEqual(set(report["invalid"]), {paths["integration"], paths["binding"]})
+        self.assertIn(orphan.relative_to(self.root).as_posix(), report["unreferenced"])
+        self.assertTrue(orphan.exists())
+        after = json.loads(self.ledger.read_text())
+        for receipt in after["items"][0]["receipts"]:
+            kind = receipt["check"].split(":")[1]
+            if kind in ("journey", "store"):
+                self.assertNotIn("evidence", receipt)
+                self.assertNotIn("evidence_sha256", receipt)
+                self.assertEqual(receipt["archived_evidence"], {"path": paths[kind], "sha256": hash_before})
+                self.assertFalse((self.root / paths[kind]).exists())
+            else:
+                self.assertEqual(receipt["evidence"], paths[kind])
+        self.assertEqual(self.call("next"), before)
+
+        compacted = self.ledger.read_bytes()
+        self.assertEqual(self.call("compact-evidence", "--keep", "*.png")["removed"], [])
+        self.assertEqual(self.ledger.read_bytes(), compacted)
+        report = self.call("compact-evidence", "--keep", "*.png", "--prune-unreferenced")
+        self.assertEqual(report["removed"], [orphan.relative_to(self.root).as_posix()])
+        self.assertFalse(orphan.exists())
+        self.assertTrue((orphan.parent / "keep.png").is_file())
+        self.assertTrue((evidence / "screen.png").is_file())
+        self.assertTrue((evidence / "changed.txt").is_file())
+        self.assertEqual(self.call("next"), before)
 
 
 if __name__ == "__main__":
