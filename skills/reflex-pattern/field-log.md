@@ -89,6 +89,10 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** verify a handoff by checking whether a fresh session can find what remains and where hosts differ without hunting through older runs. Use journey receipts as backing for the behaviours tested, not as a parity inventory.
 - **Skill:** relates to resumption and the generated matrix in `reflex-pattern/references/evidence-and-resumption.md`. The coordinator proposed a short list of visible behaviours per item, with each app marked present, missing or different under a named decision, plus one resume note per item updated in place. The proposal and the policy for keeping older receipts remained open.
 
+- **History:** 2026-12-05 UTC, the coordinating thread ran the current-result migration on a disposable checkout of a real app. It removed 170 superseded receipts and shrank the ledger from 248,021 to 41,302 bytes. The before-and-after `next` reports agreed on phase, reason, next step, item states, check states and attention entries compared by item, check and state. This was a comparison of selected fields, separate from removing saved output files. Lesson added: define which reported states a migration must preserve, then compare them on a populated project before accepting it.
+
+- **History:** 2026-12-05 UTC, after that migration, the coordinating thread added named behaviours to six work items, five of which were verified. The first named behaviour retired each item's acceptance-only journey receipts. The helper then dropped from `expand` to `slice` and refused to activate a planned item without a bypass. Eight synthetic tests had passed before the real-state trial. The fix recorded prior slice proof separately for phase and activation only, without marking the new behaviour cells checked or restoring current item verification. On a fresh scratch copy the coordinator saw `expand` preserved, activation succeed without a bypass, and the new cells remain `not-checked`. Lesson added: when a new check model invalidates current results, preserve any distinct historical milestone that still governs the project. Test both the retained milestone and the invalidated results on realistic state.
+
 ### Defining shared identifiers in the core cleared most of the first attention list
 
 - **Date:** 2026-11-27
@@ -814,6 +818,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **What happened:** before asking client threads to test sign-in for a real app, the coordinator checked the Clerk configuration inherited from a shared workspace. The publishable key had the expected variable name and test mode, but its encoded instance host matched a different application's development instance. The project had no secrets or environment variables scoped to it. The check caught the mismatch before any sign-in work used the inherited configuration.
 - **Lesson:** before briefing work that depends on a credential, verify its tenant and environment against the intended provider application. A recognised variable name and a working test key do not establish ownership. Use project-scoped credentials where possible. If credentials must be shared at workspace scope, use product-specific names and map them explicitly so another product's defaults cannot be picked up by accident.
 - **Skill:** relates to dependency checks before delegating work in `reflex-pattern/references/evidence-and-resumption.md`. The Clerk check is an example, not a requirement to use Clerk.
+
+### Cancelled workflow runs left red checks on unchanged heads
+
+- **Date:** 2026-12-05 UTC
+- **Strength:** observed by the coordinating thread, which compared runs by commit and workflow, read the aggregate and scanner logs, and checked the reruns. Runner load as the cause of the scanner interruptions was suspected, not established.
+- **What happened:** a real app propagated a dependency fix to 44 branches in one atomic push. Multiple pull request heads had an older cancelled run and a newer successful run for the same commit. The workflow's concurrency rule cancelled older runs, and its always-running aggregate job treated cancelled prerequisites as failure. Separately, three latest security runs stopped during `govulncheck`: one showed exit 143 and two reported cancellation, with no finding printed. One rerun of the failed jobs on each unchanged head passed.
+- **Lesson:** after a stack-wide push, check the latest run for each workflow on the exact head. Read the failing job's output before treating an aggregate failure as a failing assertion or an interrupted scanner as a vulnerability finding. Record the interruption and any rerun separately.
+- **Skill:** relates to diagnosing CI and recording run evidence in `reflex-pattern/references/evidence-and-resumption.md`.
 
 ### Python 3.14's `tarfile` refuses the Swift Android SDK archive
 
