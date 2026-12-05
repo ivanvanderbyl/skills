@@ -104,13 +104,29 @@ class Receipts(unittest.TestCase):
         self.assertEqual(row["state"], "verified")
         self.assertEqual(row["apps"]["web"], [{"id": "acceptance", "text": "Shows the title", "state": "present"}])
 
+    def test_adding_first_behaviour_preserves_prior_slice_proof_without_verifying_it(self):
+        self.call("receipt", "--item", "F-001", "--check", "web:journey", "--result", "passed",
+                  "--command", "run acceptance journey", "--executed", "1")
+        self.assertEqual(self.call("next")["matrix"][0]["state"], "verified")
+        self.call("item", "--title", "Close a record", "--acceptance", "Hides the title")
+
+        self.call("item", "--id", "F-001", "--behaviour", "A record opens with its current title")
+        view = self.call("next")
+        self.assertEqual(view["phase"], "expand")
+        row = view["matrix"][0]
+        self.assertEqual(row["state"], "active")
+        self.assertEqual(row["apps"]["web"][0]["state"], "not-checked")
+        self.assertEqual(self.call("item", "--id", "F-002", "--state", "active")["item"]["state"], "active")
+
     def test_named_behaviours_report_per_app_state_and_resume_note(self):
         (self.root / "ios.txt").write_text("iOS source\n")
         self.call("target", "--name", "ios", "--inputs", "ios.txt")
         self.call("receipt", "--item", "F-001", "--check", "web:journey", "--result", "passed",
                   "--command", "old acceptance journey", "--executed", "1")
         self.call("item", "--id", "F-001", "--behaviour", "The title is shown", "--behaviour", "A retry control is shown")
-        row = self.call("next")["matrix"][0]
+        view = self.call("next")
+        self.assertEqual(view["phase"], "slice")
+        row = view["matrix"][0]
         self.assertEqual(row["apps"]["web"][0]["state"], "not-checked")
 
         args = ("receipt", "--item", "F-001", "--check", "web:journey", "--behaviour", "B-002")

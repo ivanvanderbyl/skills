@@ -426,6 +426,8 @@ def check_state(repo, tree, manifest, item, key, receipt):
 
 
 def ever_proven(manifest, item):
+    if item.get("proven_before_behaviours"):
+        return True
     required = [(key, None) for key in required_checks(manifest, item)]
     required += [(name + ":journey", behaviour["id"]) for name in manifest["targets"]
                  if name != "core" and name + ":journey" not in item.get("waived", {})
@@ -697,6 +699,8 @@ def command_item(repo, state_dir, args):
             raise ValueError("A new item needs --title and --acceptance (the observable result that proves it)")
         item = {"id": "F-%03d" % (len(ledger["items"]) + 1), "title": "", "acceptance": "", "state": "planned", "ui_ids": [], "require": [], "inputs": [], "waived": {}, "receipts": []}
         ledger["items"].append(item)
+    if args.behaviour and not item.get("behaviours") and ever_proven(manifest, item):
+        item["proven_before_behaviours"] = True
     for field, value in [("title", args.title), ("acceptance", args.acceptance)]:
         if value:
             item[field] = value.strip()
