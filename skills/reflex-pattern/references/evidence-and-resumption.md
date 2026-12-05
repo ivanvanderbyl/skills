@@ -9,9 +9,9 @@ Contents: the run loop, the state directory, product context, targets and work i
 1. Run `next`. It changes nothing. It reports the phase, any open or interrupted run, each required check that failed, went stale or never ran, the last handoff, and one step in `do`.
 2. Read the files listed in `read`: the product context, the status notes, the last closed run and the decisions. Read older runs only when one is cited.
 3. Reconcile the report with the branch, the dirty paths in `source_now` and the tools on this machine. Fetch the base branch when a newer state directory may exist there, and bring it in through the project's normal branch workflow. Keep edits you cannot explain and note that their owner is unknown.
-4. Run `start`. It opens a run record and an evidence directory and refuses while another run is open. A run that another session left open is an interruption to investigate: read its record, compare its claims with the tree, then run `start --interrupted <run-id>`.
+4. Run `start`. It opens a run record and refuses while another run is open. A run that another session left open is an interruption to investigate: read its record, compare its claims with the tree, then run `start --interrupted <run-id>`.
 5. Do the step in `do` unless the user's request says otherwise. A user request outranks `do`; record the request as an item or a decision first, so the next run sees it. Repair a failed check before work that depends on it.
-6. After each executed check, save its raw output in the run's evidence directory and record it with `receipt`. Write reasoning, hypotheses and failed attempts in the run record as you go, so an interrupted session leaves them behind.
+6. After each executed check, read the output and record the result with `receipt`. Do not save raw output in the state directory. Write reasoning, hypotheses and failed attempts in the run record as you go, so an interrupted session leaves them behind.
 7. Write the run record's `Did`, `Not done` and `Next action` sections, then run `finish --outcome complete|partial|blocked|no-change`.
 
 `next` also reports `skill_copy`: a digest of this skill's files beside the one recorded when the state was last initialised or migrated. When they differ, a different copy of the skill wrote the state, newer or older. Compare the copy you are running with the skill's source before following it, then run `init` to record it. A project that vendors the skill should also record the source revision it copied, in a lock file or its guidance file.
@@ -34,11 +34,11 @@ Exit code 2 means the helper refused the request until the step named in its mes
 .reflex/
   manifest.json           schema version, document paths, targets and their source globs
   product.md              the facts every target must agree on; hand-written
-  ledger.json             work items and receipts; written only by the helper
+  ledger.json             work items and one line per receipt; written only by the helper
   status.md               a generated matrix plus hand-written notes
   decisions.md            append-only decisions with IDs
   runs/<UTC-run-id>.md    one record per run, including interrupted runs
-  evidence/<UTC-run-id>/  raw output of that run's checks
+  evidence/               optional local artifacts, such as screenshots
 ```
 
 Commit the directory with the change it describes. Separate sessions and sandboxes share only git, so uncommitted state is lost to the next run. Keep credentials, customer payloads and local secrets out of it. Store large video, traces and binaries in the project's artifact store and pass their durable URL to `receipt --evidence`.
@@ -74,19 +74,30 @@ reflex_state.py item --repo <root> --title "Rename a record" --acceptance "The n
 
 ## Receipts
 
-A receipt is one executed check for one item on one target:
+A receipt is the evidence that a check ran for one item on one target:
 
 ```sh
-reflex_state.py receipt --repo <root> --item F-001 --check android:journey --result passed --command "pnpm e2e test --target android" --evidence .reflex/evidence/<run-id>/android-journey.txt --executed 4 --environment "Pixel 9 API 36 emulator, arm64-v8a, Swift 6.3 Android SDK"
+reflex_state.py receipt --repo <root> --item F-001 --check android:journey --result passed --command "pnpm e2e test --target android" --executed 4 --failed 0 --skipped 0 --environment "Pixel 9 API 36 emulator, arm64-v8a, Swift 6.3 Android SDK" --note "Debug build, synthetic records"
 ```
 
-- A pass needs the command, saved evidence and at least one executed test. Zero discovered tests, a skipped target and a successful compile are not passes; record `blocked` with a `--note`.
+- A pass needs the exact command, at least one executed test and no failures. Record the executed, failed and skipped counts. The helper records the current commit and whether the tree is dirty. Zero discovered tests, a skipped target and a successful compile are not passes; record `blocked` with a `--note`.
 - `failed` and `blocked` need a `--note` with the symptom and the smallest reproduction, or what blocks the check. A blocker explains missing evidence. It never becomes a pass.
-- Each receipt stores a digest of the target's sources, the core's sources and the item's acceptance text. When any of them change, the helper reports the pass as `stale` and the check must run again. A change to the core therefore reopens every target; that is the mechanism that keeps the surfaces consistent. Edited or deleted evidence also makes a pass stale.
+- Each receipt stores a digest of the target's sources, the core's sources and the item's acceptance text. When any of them change, the helper reports the pass as `stale` and the check must run again. A change to the core therefore reopens every target; that is the mechanism that keeps the surfaces consistent.
+- Use `--evidence` when the check produces an artifact worth reviewing, such as a screenshot or recording for a `visual` or `motion` check. Give its repository-relative file path or durable URL. Editing or deleting a file named by a pass makes that pass stale.
 - State the limits of a pass in `--note`: simulator or device, debug or release, which data was synthetic. Report states as the helper prints them. `not-run` and `stale` are never "probably fine".
 - Receipts are appended and never removed, so an earlier failure stays visible after a later pass.
 - Record `--environment` that the project's setup script reproduces. A check that a second machine prepared by that setup cannot rerun, because a tool such as `zip` or `adb` was installed by hand, is weaker evidence than it looks.
 - When a core change makes earlier items stale, rerun them once on the slice's final tree rather than after every intermediate change. The slice is not done until they pass.
+
+### Compacting saved output
+
+Existing receipts work without conversion. To remove saved output, run the command below with a `--keep` glob for each set of artifacts to retain. Quote repository-relative globs; `*` also matches `/`.
+
+```sh
+reflex_state.py compact-evidence --repo <root> --keep '*.png' --keep '*.mp4'
+```
+
+The command deletes receipt files that still match their recorded hashes and saves their original paths and SHA-256 hashes in `archived_evidence` for lookup in git history. It leaves missing or altered files and their receipts alone and reports them in `invalid`. It also preserves files matched by `--keep`, used as inputs or shared with a receipt it must keep. Review `unreferenced` before adding `--prune-unreferenced` to remove those files under `evidence/`; pass the same `--keep` globs when pruning.
 
 ## Decisions
 
@@ -124,9 +135,9 @@ Before `init`, look for existing plans, architecture decisions and validation do
 
 - When the Apple and Android apps live in separate repositories, keep one state directory in the repository that owns the core. Record the other repository's URL, revision and the consumed artifact version in each receipt's `--environment`, and put a pointer to the state directory in the other repository's guidance file.
 - The helper does not lock. One coordinator runs `start`, `receipt` and `finish` and allocates item and decision IDs with `item` and `decide` on the common base. If branches already exist, bring in those records before citing their IDs. Independent allocations on sibling branches can give different records the same ID, even with one coordinator.
-- Give workers one drop directory, such as `.reflex/evidence/incoming/`, and a fixed file name, such as `<item>-<target>-<kind>.txt`, for the raw output of their final check. Everything else under the state directory is the coordinator's. Commit a README in the drop directory so moving evidence out never empties it: git treats an emptied directory as renamed and moves other threads' new files on merge.
+- Ask workers to report the exact command, outcome, executed, failed and skipped counts, commit, environment and limits for their final check. Do not give workers a drop directory for raw output. Ask for a durable URL or a repository-relative path when an artifact needs review.
 - Keep independent host PRs based on their common base. When one host depends on unmerged work, base its PR on that dependency. Combine the host branches on a separate integration branch, rerun the required checks on that tree and record the final receipts there. Do not merge unrelated siblings into a host PR to collect evidence or hand-merge `ledger.json`.
-- Before recording a worker's pass, rerun each check the coordinator can reach, keep both outputs, and read the worker's diff against its brief, not only its report.
+- Before recording a worker's pass, rerun each check the coordinator can reach and read the worker's diff against its brief, not only its report. Record the coordinator's result and explain any difference from the worker's report without saving either raw output.
 - Start each slice with a core-only task. Ask it for the exact public additions every façade must map, as a short listing, and each rule it adds with its reason in one line; brief the hosts from that report. Feed workarounds the hosts made in the previous slice into it.
 - In worker briefs: report at the end of every turn, including one that ends on a plan or a question, so silence means still working. Stop before changing build or distribution settings (device families, orientations, deployment targets, entitlements); propose them for a decision. When replacing system chrome, list the controls each replaced bar hosted and where each went. Report, do not work around, each place a core rejection fires.
 - When assigning journey repairs, ask the worker to identify the user-facing defect for any proposed app change. Keep driver workarounds in the test helper. Before accepting the repair, check the host diff and the interaction between action and result for delays, automation-only paths or removed behaviour, even if the journey passes.

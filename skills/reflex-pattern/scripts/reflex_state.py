@@ -151,7 +151,26 @@ def refuse_unreadable_decisions(path, command):
 
 
 def save_ledger(paths, ledger):
-    write_atomic(paths["ledger"], json.dumps(ledger, indent=2, ensure_ascii=False) + "\n")
+    def fields(data, depth, encode):
+        pad = "  " * depth
+        return "{\n" + ",\n".join(
+            pad + json.dumps(key, ensure_ascii=False) + ": " + encode(key, value)
+            for key, value in data.items()
+        ) + "\n" + pad[:-2] + "}"
+
+    def item_field(key, value):
+        if key == "receipts":
+            # A leading comma adds a receipt without editing the previous line.
+            lines = [json.dumps(receipt, ensure_ascii=False) for receipt in value]
+            return "[\n" + ("        " + "\n      , ".join(lines) + "\n" if lines else "") + "      ]"
+        return json.dumps(value, indent=None if key == "require" else 2, ensure_ascii=False).replace("\n", "\n      ")
+
+    def ledger_field(key, value):
+        if key == "items" and value:
+            return "[\n" + ",\n".join("    " + fields(item, 3, item_field) for item in value) + "\n  ]"
+        return json.dumps(value, indent=2, ensure_ascii=False).replace("\n", "\n  ")
+
+    write_atomic(paths["ledger"], fields(ledger, 1, ledger_field) + "\n")
 
 
 def default_paths(prefix, status_doc=None, decisions_doc=None):
@@ -202,7 +221,7 @@ def create_records(repo, state_dir, data):
     for key in ("runs", "evidence"):
         if paths[key].exists() and not paths[key].is_dir():
             raise ValueError("Expected a directory at " + str(paths[key]))
-        paths[key].mkdir(parents=True, exist_ok=True)
+    paths["runs"].mkdir(parents=True, exist_ok=True)
     return paths, created
 
 
@@ -338,6 +357,19 @@ def latest_receipt(item, key):
     return None
 
 
+def evidence_file(receipt):
+    evidence = receipt.get("evidence")
+    return evidence if evidence and not evidence.startswith(("http://", "https://")) else None
+
+
+def evidence_problem(path, recorded_hash):
+    if not path.is_file():
+        return "Evidence file is missing: "
+    if hashlib.sha256(path.read_bytes()).hexdigest() != recorded_hash:
+        return "Evidence file changed after it was recorded: "
+    return None
+
+
 def check_state(repo, tree, manifest, item, key):
     receipt = latest_receipt(item, key)
     if receipt is None:
@@ -347,13 +379,9 @@ def check_state(repo, tree, manifest, item, key):
         return dict(detail, state=receipt["result"], why=receipt.get("note") or receipt.get("command"))
     if check_digest(tree, manifest, item, key.partition(":")[0])[0] != receipt["input_digest"]:
         return dict(detail, state="stale", why="Inputs or acceptance changed since the pass recorded at " + str(receipt.get("head"))[:12])
-    evidence = receipt.get("evidence")
-    if evidence and not evidence.startswith(("http://", "https://")):
-        path = repo / evidence
-        if not path.is_file():
-            return dict(detail, state="stale", why="Evidence file is missing: " + evidence)
-        if hashlib.sha256(path.read_bytes()).hexdigest() != receipt.get("evidence_sha256"):
-            return dict(detail, state="stale", why="Evidence file changed after it was recorded: " + evidence)
+    evidence = evidence_file(receipt)
+    if evidence and (problem := evidence_problem(repo / evidence, receipt.get("evidence_sha256"))):
+        return dict(detail, state="stale", why=problem + evidence)
     return dict(detail, state="passed")
 
 
@@ -623,11 +651,11 @@ def command_receipt(repo, state_dir, args):
     if args.evidence and not args.evidence.startswith(("http://", "https://")):
         evidence_path = local_path(repo, args.evidence)
         if not evidence_path.is_file():
-            raise Refused("Evidence file does not exist: %s. Save the raw output under %s/%s/ first." % (args.evidence, manifest["paths"]["evidence"], run["id"]))
+            raise Refused("Evidence file does not exist: %s. Use an existing artefact or omit --evidence." % args.evidence)
         evidence_hash = hashlib.sha256(evidence_path.read_bytes()).hexdigest()
     if args.result == "passed":
-        if not args.command_line or not args.evidence:
-            raise Refused("A pass needs --command (what ran) and --evidence (its saved raw output or a durable URL).")
+        if not args.command_line:
+            raise Refused("A pass needs --command (what ran).")
         if not args.executed or args.executed < 1 or args.failed:
             raise Refused("A pass needs --executed of at least 1 and no failures. Zero discovered tests, a skipped target or a successful compile is not a pass; record `blocked` with a --note instead.")
     elif not args.note:
@@ -639,18 +667,86 @@ def command_receipt(repo, state_dir, args):
         digest, count = check_digest(tree, manifest, item, target)
         if count == 0:
             raise Refused("No file matches the inputs of target %r, so a later change could not make this result stale. Fix the globs with `target`." % target)
-        item["receipts"].append({
+        receipt = {
             "check": args.check, "result": args.result, "run_id": run["id"], "at": now().isoformat(),
             "head": context["head"], "dirty": bool(context["dirty_paths"]), "input_digest": digest, "input_files": count,
-            "command": args.command_line, "evidence": args.evidence, "evidence_sha256": evidence_hash,
+            "command": args.command_line,
             "executed": args.executed, "failed": args.failed, "skipped": args.skipped, "environment": args.environment, "note": args.note,
-        })
+        }
+        if args.evidence:
+            receipt.update(evidence=args.evidence, evidence_sha256=evidence_hash)
+        item["receipts"].append(receipt)
         if args.check not in required_checks(manifest, item) and args.check not in item.get("waived", {}):
             item["require"].append(args.check)
         recorded.append(item["id"])
     save_ledger(paths, ledger)
     view = render_status(repo, state_dir, manifest, paths, ledger)
     return {"recorded": recorded, "check": args.check, "result": args.result, "run": run["id"], "phase": view["phase"], "do": view["do"]}
+
+
+def command_compact_evidence(repo, state_dir, args):
+    manifest, paths, ledger = load_state(repo, state_dir)
+    patterns = [pattern for target in manifest["targets"].values() for pattern in target["inputs"]]
+    patterns += [pattern for item in ledger["items"] for pattern in item.get("inputs", [])]
+    protected = {(repo / name).resolve() for name in Tree(repo, state_dir).match(patterns)}
+    protected.update(paths.values())
+    protected.add(state_dir / "manifest.json")
+
+    def matches_keep(path):
+        return any(fnmatchcase(path.relative_to(repo).as_posix(), pattern) for pattern in args.keep)
+
+    def keep(path, resolved):
+        return (resolved in protected or paths["runs"] in resolved.parents
+                or ".git" in resolved.relative_to(repo).parts
+                or matches_keep(path) or matches_keep(resolved))
+
+    groups, invalid, kept = {}, {}, set()
+    for item in ledger["items"]:
+        for receipt in item.get("receipts", []):
+            name = evidence_file(receipt)
+            if not name:
+                continue
+            try:
+                resolved = local_path(repo, name)
+            except ValueError as error:
+                invalid[name] = str(error)
+                continue
+            path = repo / name
+            groups.setdefault(resolved, []).append((path, receipt))
+            problem = evidence_problem(path, receipt.get("evidence_sha256"))
+            if problem:
+                invalid[name] = problem + name
+
+    evidence_paths = {path: path.resolve() for path in sorted(paths["evidence"].rglob("*")) if path.is_file()}
+    protected.update(resolved for path, resolved in evidence_paths.items() if matches_keep(path))
+    unreferenced, remove = [], set()
+    for path, resolved in evidence_paths.items():
+        if resolved not in groups:
+            name = path.relative_to(repo).as_posix()
+            unreferenced.append(name)
+            if repo not in resolved.parents or keep(path, resolved):
+                kept.add(name)
+            elif args.prune_unreferenced:
+                remove.add(path)
+
+    archived = 0
+    for resolved, group in groups.items():
+        # Any retained reference protects the file shared by these receipts.
+        if any(receipt["evidence"] in invalid or keep(path, resolved) for path, receipt in group):
+            kept.update(receipt["evidence"] for _, receipt in group if receipt["evidence"] not in invalid)
+            continue
+        for path, receipt in group:
+            receipt["archived_evidence"] = {"path": receipt.pop("evidence"), "sha256": receipt.pop("evidence_sha256")}
+            # Unlink a referenced symlink itself, not an unreferenced target.
+            remove.add(path.parent.resolve() / path.name)
+            archived += 1
+    if archived:
+        # Persist the archive before unlinking so a failed write cannot stale a pass.
+        save_ledger(paths, ledger)
+    for path in sorted(remove):
+        path.unlink(missing_ok=True)
+    return {"archived_receipts": archived, "removed": sorted(path.relative_to(repo).as_posix() for path in remove),
+            "invalid": invalid, "kept": sorted(kept), "unreferenced": unreferenced}
 
 
 def command_waive(repo, state_dir, args):
@@ -727,9 +823,8 @@ def command_start(repo, state_dir, args):
     )
     if not create_text(path, content):
         raise ValueError("Run ID collision; retry")
-    (paths["evidence"] / run_id).mkdir(parents=True, exist_ok=True)
     render_status(repo, state_dir, manifest, paths, ledger)
-    return {"run_id": run_id, "record": path.relative_to(repo).as_posix(), "evidence_dir": (paths["evidence"] / run_id).relative_to(repo).as_posix(), "do": view["do"]}
+    return {"run_id": run_id, "record": path.relative_to(repo).as_posix(), "do": view["do"]}
 
 
 def command_finish(repo, state_dir, args):
@@ -813,13 +908,16 @@ def main():
     sub.add_argument("--check", required=True, metavar="TARGET:KIND")
     sub.add_argument("--result", required=True, choices=RESULTS)
     sub.add_argument("--command", dest="command_line", help="The exact command or procedure that ran")
-    sub.add_argument("--evidence", help="Saved raw output inside the repository, or a durable http(s) URL")
+    sub.add_argument("--evidence", help="Optional artefact inside the repository, or a durable http(s) URL")
     sub.add_argument("--executed", type=int)
     sub.add_argument("--failed", type=int, default=0)
     sub.add_argument("--skipped", type=int, default=0)
     sub.add_argument("--environment", help="Host, OS, simulator, emulator or device, ABI and toolchain")
     sub.add_argument("--note", help="Limits of a pass; required for failed and blocked")
     sub.add_argument("--run", help="Run ID when several runs are open")
+    sub = add("compact-evidence", command_compact_evidence, "Archive file paths and hashes in receipts and delete the corresponding files. Keep named artefacts with --keep.")
+    sub.add_argument("--keep", action="append", default=[], metavar="GLOB", help="Keep files matching a repository-relative glob; repeatable, * also matches /")
+    sub.add_argument("--prune-unreferenced", action="store_true", help="Also delete unreferenced files under the evidence directory, except those kept")
     sub = add("waive", command_waive, "Stop requiring a check for an item, citing the accepted decision that allows the difference.")
     sub.add_argument("--item", required=True)
     sub.add_argument("--check", required=True, metavar="TARGET:KIND")
@@ -835,7 +933,7 @@ def main():
     sub.add_argument("--revisit", help="The condition that should reopen this decision")
     sub.add_argument("--supersedes", metavar="D-NNN")
     sub.add_argument("--confirms", metavar="D-NNN", help="Turn an assumed decision into an accepted one")
-    sub = add("start", command_start, "Open a run record and its evidence directory. Refuses while another run is open.")
+    sub = add("start", command_start, "Open a run record. Refuses while another run is open.")
     sub.add_argument("--interrupted", nargs="+", metavar="RUN_ID", help="Close these open runs as interrupted after reconciling them")
     sub = add("finish", command_finish, "Close the open run after its Did, Not done and Next action sections are written.")
     sub.add_argument("--outcome", required=True, choices=OUTCOMES)
