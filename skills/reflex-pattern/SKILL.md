@@ -17,13 +17,13 @@ For an isolated styling change or a platform API task that does not affect cross
 
 ## Start every run from the project state
 
-You have no memory between runs. The project's `.reflex/` directory holds it, and `scripts/reflex_state.py` in this skill's directory reads and writes it. Run the script by its absolute path; do not read it.
+The project's `.reflex/` directory tells the next session where each feature stands and shows what each app has or lacks. Run `scripts/reflex_state.py` by its absolute path in this skill's directory to read or update that state; do not read the script.
 
-1. Run `python3 <skill>/scripts/reflex_state.py next --repo <project-root>` before reading code or choosing work. It prints the phase, any open or interrupted run, each required check that failed, went stale or never ran, and one next step in `do`.
+1. Run `python3 <skill>/scripts/reflex_state.py next --repo <project-root>` before reading code or choosing work. It prints each item's resume note, each app's behaviour results, required checks needing attention, any open or interrupted run, and one next step in `do`.
 2. Read the files it lists in `read`. `.reflex/product.md` comes first: it names the vocabulary, strings, identifiers, design tokens and accepted differences that every target must share.
 3. Run `start` to open a run record before changing anything.
 4. Do the step in `do` unless the user's request says otherwise. Record a new request as an item first.
-5. Record each executed check with `receipt`, each material choice with `decide`, and close the run with `finish`.
+5. Record app behaviour results and item-level checks with `receipt`, each material choice with `decide`, and each changed item's handoff with `resume-note`. Close the run with `finish`.
 
 [Project state and continuation](references/evidence-and-resumption.md) has the commands, the phases and the rules for receipts, decisions and handoff. Read it on the first run in a project and whenever the script refuses a command.
 
@@ -32,14 +32,14 @@ Rules the script enforces, so plan for them:
 - One work item is active until one item has passed every required check on every target. Prove a vertical slice before widening.
 - A pass needs a command, at least one executed test and no failures. A compile, a skipped target or zero discovered tests is not a pass.
 - A pass goes stale when the target's sources, the core's sources or the item's acceptance text change. A core change reopens every target.
-- Dropping an item or waiving a check on one target needs a decision the user confirmed. A default you chose is recorded as an assumption and must be named in the final reply.
+- Dropping an item, waiving a check or recording a different behaviour needs an accepted decision. A default you chose is recorded as an assumption and must be named in the final reply.
 
 ## Keep every surface one product
 
-- One acceptance result per work item, shared by every target. A target that cannot meet it gets a recorded decision, not a quieter test.
+- List what a person can see or do as one-line behaviours under the item. The core-only task that starts a slice lists them; a host thread reports any behaviour it adds outside that list so the coordinator adds a row. A shared journey names the behaviour IDs it covers.
 - One source for each shared fact: user-visible strings, accessibility identifiers, design tokens, icons (by a symbolic name each target maps), the sample data hosts show before real data loads, fixtures and journey tests. Targets consume or generate from that source. Record where each lives in `.reflex/product.md`.
 - Every façade (Swift API, SwiftJava, web) maps the same core types, so a new core action fails to compile in each façade until it is mapped.
-- Report each target's state separately, in the script's words: `passed`, `failed`, `blocked`, `stale`, `not-run` or `waived`. Never summarize a mixed row as done.
+- Report each app's behaviour results separately: `present`, `missing`, `different`, `blocked`, `not-checked`, `stale` or `failed`. Do not summarise a mixed item as done.
 
 ## Choose explicit boundaries
 
