@@ -81,12 +81,25 @@ class Receipts(unittest.TestCase):
         self.call("init")
         self.call("target", "--name", "web", "--inputs", "app.txt")
         self.call("item", "--title", "Open a record", "--acceptance", "Shows the title", "--state", "active")
-        self.started = self.call("start")
+        self.call("start")
 
     def call(self, *args):
         code, result = run(self.root, *args)
         self.assertEqual(code, 0, result)
         return result
+
+    def test_appending_a_receipt_leaves_every_existing_ledger_line_unchanged(self):
+        args = ("receipt", "--item", "F-001", "--check", "web:journey", "--result", "passed", "--command", "run checks")
+        self.call(*args, "--executed", "3")
+        before = self.ledger.read_text().splitlines()
+        self.call(*args, "--executed", "2")
+        after = self.ledger.read_text().splitlines()
+        self.assertEqual(len(after), len(before) + 1)
+        self.assertTrue(any(after[:i] + after[i + 1:] == before for i in range(len(after))),
+                        "Appending a receipt rewrote an existing ledger line")
+        with self.ledger.open() as stream:
+            receipts = json.load(stream)["items"][0]["receipts"]
+        self.assertEqual([receipt["executed"] for receipt in receipts], [3, 2])
 
     def test_receipt_without_output_adds_a_line_per_item_and_stales_on_source_change(self):
         self.call("item", "--title", "Close a record", "--acceptance", "Hides the title")
@@ -105,7 +118,7 @@ class Receipts(unittest.TestCase):
             before = after
         self.assertEqual([item["receipts"][-1]["command"] for item in json.loads(after)["items"]],
                          ["run\nchecks", "run\nchecks"])
-        self.assertFalse((self.root / ".reflex/evidence" / self.started["run_id"]).exists())
+        self.assertFalse((self.root / ".reflex/evidence").exists())
         self.assertEqual([row["checks"]["web:integration"] for row in self.call("next")["matrix"]],
                          ["passed", "passed"])
         self.source.write_text("after\n")

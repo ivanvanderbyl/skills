@@ -160,9 +160,9 @@ def save_ledger(paths, ledger):
 
     def item_field(key, value):
         if key == "receipts":
-            # Keep the brackets on separate lines even before the first receipt.
-            lines = ["        " + json.dumps(receipt, ensure_ascii=False) for receipt in value]
-            return "[\n" + (",\n".join(lines) + "\n" if lines else "") + "      ]"
+            # A leading comma adds a receipt without editing the previous line.
+            lines = [json.dumps(receipt, ensure_ascii=False) for receipt in value]
+            return "[\n" + ("        " + "\n      , ".join(lines) + "\n" if lines else "") + "      ]"
         return json.dumps(value, indent=None if key == "require" else 2, ensure_ascii=False).replace("\n", "\n      ")
 
     def ledger_field(key, value):
@@ -221,7 +221,7 @@ def create_records(repo, state_dir, data):
     for key in ("runs", "evidence"):
         if paths[key].exists() and not paths[key].is_dir():
             raise ValueError("Expected a directory at " + str(paths[key]))
-        paths[key].mkdir(parents=True, exist_ok=True)
+    paths["runs"].mkdir(parents=True, exist_ok=True)
     return paths, created
 
 
