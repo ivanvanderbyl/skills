@@ -30,7 +30,7 @@ You have no memory between runs. The project's `.reflex/` directory holds it, an
 Rules the script enforces, so plan for them:
 
 - One work item is active until one item has passed every required check on every target. Prove a vertical slice before widening.
-- A pass needs a command, saved output and at least one executed test. A compile, a skipped target or zero discovered tests is not a pass.
+- A pass needs a command, at least one executed test and no failures. A compile, a skipped target or zero discovered tests is not a pass.
 - A pass goes stale when the target's sources, the core's sources or the item's acceptance text change. A core change reopens every target.
 - Dropping an item or waiving a check on one target needs a decision the user confirmed. A default you chose is recorded as an assumption and must be named in the final reply.
 
