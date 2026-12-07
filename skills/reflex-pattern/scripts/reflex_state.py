@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Keep a Reflex project's state in the project so every run resumes recorded work.
 
-Run `next` first in every session. It reports the phase, an open or interrupted run,
-every required check that failed, went stale or never ran, and one next step.
+Run `next` first in every session. It reports where work stands, what each app
+has or lacks, an open or interrupted run, and one next step.
 
 Exit codes: 0 done; 1 invalid input or unreadable state; 2 refused until the step
 named in the message is taken. Results are JSON on stdout; errors go to stderr.
@@ -20,10 +20,11 @@ import subprocess
 import sys
 
 
-VERSION = 2
+VERSION = 3
 PATH_KEYS = {"status", "decisions", "runs", "evidence", "ledger", "product"}
 KINDS = ("unit", "integration", "binding", "store", "journey", "visual", "motion")
 RESULTS = ("passed", "failed", "blocked")
+CELL_RESULTS = ("present", "missing", "different")
 OUTCOMES = ("complete", "partial", "blocked", "no-change")
 AUTHORITIES = ("user", "source", "vendor", "experiment", "assumption")
 GEN_START = "<!-- reflex:generated:start -->"
@@ -103,14 +104,20 @@ def load_state(repo, state_dir):
         raise Refused("State is not initialized. Inspect existing project records, then run: init --repo " + str(repo))
     if data["schema_version"] == 1:
         raise Refused("State uses schema 1. Run `migrate` first; it adds the ledger and product context and keeps every record.")
+    if data["schema_version"] == 2:
+        raise Refused("State uses schema 2. Run `migrate` first; it keeps the latest receipt for each check.")
     if data["schema_version"] != VERSION:
         raise ValueError("Unsupported state schema %s; this helper writes schema %s" % (data["schema_version"], VERSION))
     paths = data.get("paths")
     if not isinstance(paths, dict) or set(paths) != PATH_KEYS or not isinstance(data.get("targets"), dict):
         raise ValueError("Incomplete or unknown state layout; inspect the manifest before changing it")
     resolved = resolve_paths(repo, paths)
-    ledger = json.loads(resolved["ledger"].read_text(encoding="utf-8")) if resolved["ledger"].is_file() else {"schema_version": VERSION, "items": []}
-    return data, resolved, ledger
+    return data, resolved, read_ledger(resolved)
+
+
+def read_ledger(paths):
+    path = paths["ledger"]
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"schema_version": VERSION, "items": []}
 
 
 def resolve_paths(repo, names):
@@ -151,7 +158,26 @@ def refuse_unreadable_decisions(path, command):
 
 
 def save_ledger(paths, ledger):
-    write_atomic(paths["ledger"], json.dumps(ledger, indent=2, ensure_ascii=False) + "\n")
+    def fields(data, depth, encode):
+        pad = "  " * depth
+        return "{\n" + ",\n".join(
+            pad + json.dumps(key, ensure_ascii=False) + ": " + encode(key, value)
+            for key, value in data.items()
+        ) + "\n" + pad[:-2] + "}"
+
+    def item_field(key, value):
+        if key == "receipts":
+            # A leading comma adds a receipt without editing the previous line.
+            lines = [json.dumps(receipt, ensure_ascii=False) for receipt in value]
+            return "[\n" + ("        " + "\n      , ".join(lines) + "\n" if lines else "") + "      ]"
+        return json.dumps(value, indent=None if key in ("require", "resume") else 2, ensure_ascii=False).replace("\n", "\n      ")
+
+    def ledger_field(key, value):
+        if key == "items" and value:
+            return "[\n" + ",\n".join("    " + fields(item, 3, item_field) for item in value) + "\n  ]"
+        return json.dumps(value, indent=2, ensure_ascii=False).replace("\n", "\n  ")
+
+    write_atomic(paths["ledger"], fields(ledger, 1, ledger_field) + "\n")
 
 
 def default_paths(prefix, status_doc=None, decisions_doc=None):
@@ -202,7 +228,7 @@ def create_records(repo, state_dir, data):
     for key in ("runs", "evidence"):
         if paths[key].exists() and not paths[key].is_dir():
             raise ValueError("Expected a directory at " + str(paths[key]))
-        paths[key].mkdir(parents=True, exist_ok=True)
+    paths["runs"].mkdir(parents=True, exist_ok=True)
     return paths, created
 
 
@@ -233,8 +259,26 @@ def command_migrate(repo, state_dir, args):
         raise Refused("Nothing to migrate. Run `init`.")
     if existing["schema_version"] == VERSION:
         return {"migrated": False, "reason": "State already uses schema %s." % VERSION}
+    if existing["schema_version"] == 2:
+        if set(existing.get("paths", {})) != PATH_KEYS or not isinstance(existing.get("targets"), dict):
+            raise ValueError("Only an intact schema 2 manifest can be migrated; inspect this one by hand")
+        paths = resolve_paths(repo, existing["paths"])
+        ledger = read_ledger(paths)
+        removed = 0
+        for item in ledger["items"]:
+            receipts, item["receipts"] = item.get("receipts", []), []
+            for receipt in receipts:
+                save_receipt(item, receipt)
+            removed += len(receipts) - len(item["receipts"])
+        ledger["schema_version"] = existing["schema_version"] = VERSION
+        existing["skill"] = skill_copy()
+        save_ledger(paths, ledger)
+        write_atomic(state_dir / "manifest.json", json.dumps(existing, indent=2) + "\n")
+        render_status(repo, state_dir, existing, paths, ledger)
+        return {"migrated": True, "superseded_receipts_removed": removed,
+                "next": "Run `next` to see the latest checks and app parity."}
     if existing["schema_version"] != 1 or set(existing.get("paths", {})) != {"status", "decisions", "runs", "evidence"}:
-        raise ValueError("Only an intact schema 1 manifest can be migrated; inspect this one by hand")
+        raise ValueError("Only an intact schema 1 or 2 manifest can be migrated; inspect this one by hand")
     refuse_unreadable_decisions(local_path(repo, existing["paths"]["decisions"]), "migrate")
     prefix = state_dir.relative_to(repo).as_posix()
     data = {"schema_version": VERSION, "paths": dict(default_paths(prefix), **existing["paths"]), "targets": {}, "skill": skill_copy()}
@@ -322,45 +366,75 @@ def check_digest(tree, manifest, item, target):
     return tree.digest(check_patterns(manifest, item, target), {"acceptance": item["acceptance"], "ui_ids": item.get("ui_ids", [])})
 
 
+def app_journey(key):
+    target, _, kind = key.partition(":")
+    return target != "core" and kind == "journey"
+
+
 def required_checks(manifest, item):
     targets = manifest["targets"]
     keys = (["core:unit"] if "core" in targets else []) + [name + ":journey" for name in targets if name != "core"]
     for key in item.get("require", []):
         if key not in keys and key.partition(":")[0] in targets:
             keys.append(key)
-    return [key for key in keys if key not in item.get("waived", {})]
+    return [key for key in keys if key not in item.get("waived", {}) and not (item.get("behaviours") and app_journey(key))]
 
 
-def latest_receipt(item, key):
-    for receipt in reversed(item.get("receipts", [])):
-        if receipt["check"] == key:
-            return receipt
+def receipt_key(receipt):
+    return receipt["check"], receipt.get("behaviour")
+
+
+def save_receipt(item, receipt):
+    receipts = item["receipts"]
+    for index, previous in enumerate(receipts):
+        if receipt_key(previous) == receipt_key(receipt):
+            # Keep the slice gate's prior-proof bit, not the earlier result.
+            if receipt["result"] != "passed" and (previous["result"] == "passed" or previous.get("previously_passed")):
+                receipt["previously_passed"] = True
+            receipts[index] = receipt
+            return
+    receipts.append(receipt)
+
+
+def evidence_file(receipt):
+    evidence = receipt.get("evidence")
+    return evidence if evidence and not evidence.startswith(("http://", "https://")) else None
+
+
+def evidence_problem(path, recorded_hash):
+    if not path.is_file():
+        return "Evidence file is missing: "
+    if hashlib.sha256(path.read_bytes()).hexdigest() != recorded_hash:
+        return "Evidence file changed after it was recorded: "
     return None
 
 
-def check_state(repo, tree, manifest, item, key):
-    receipt = latest_receipt(item, key)
+def check_state(repo, tree, manifest, item, key, receipt):
     if receipt is None:
         return {"state": "not-run"}
     detail = {"run": receipt["run_id"], "at": receipt["at"]}
+    if receipt["result"] == "different":
+        return dict(detail, state="different", decision=receipt["decision"])
     if receipt["result"] != "passed":
         return dict(detail, state=receipt["result"], why=receipt.get("note") or receipt.get("command"))
     if check_digest(tree, manifest, item, key.partition(":")[0])[0] != receipt["input_digest"]:
         return dict(detail, state="stale", why="Inputs or acceptance changed since the pass recorded at " + str(receipt.get("head"))[:12])
-    evidence = receipt.get("evidence")
-    if evidence and not evidence.startswith(("http://", "https://")):
-        path = repo / evidence
-        if not path.is_file():
-            return dict(detail, state="stale", why="Evidence file is missing: " + evidence)
-        if hashlib.sha256(path.read_bytes()).hexdigest() != receipt.get("evidence_sha256"):
-            return dict(detail, state="stale", why="Evidence file changed after it was recorded: " + evidence)
+    evidence = evidence_file(receipt)
+    if evidence and (problem := evidence_problem(repo / evidence, receipt.get("evidence_sha256"))):
+        return dict(detail, state="stale", why=problem + evidence)
     return dict(detail, state="passed")
 
 
 def ever_proven(manifest, item):
-    required = required_checks(manifest, item)
-    passed = {receipt["check"] for receipt in item.get("receipts", []) if receipt["result"] == "passed"}
-    return bool(required) and all(key in passed for key in required)
+    if item.get("proven_before_behaviours"):
+        return True
+    required = [(key, None) for key in required_checks(manifest, item)]
+    required += [(name + ":journey", behaviour["id"]) for name in manifest["targets"]
+                 if name != "core" and name + ":journey" not in item.get("waived", {})
+                 for behaviour in item.get("behaviours", [])]
+    proven = {receipt_key(receipt) for receipt in item.get("receipts", [])
+              if receipt["result"] in ("passed", "different") or receipt.get("previously_passed")}
+    return bool(required) and all(key in proven for key in required)
 
 
 def live_items(ledger):
@@ -449,15 +523,34 @@ def assess(repo, state_dir, manifest, paths, ledger):
     targets = manifest["targets"]
     attention, matrix = [], []
     for item in live_items(ledger):
-        row = {"id": item["id"], "title": item["title"], "state": item["state"], "checks": {}}
+        row = {"id": item["id"], "title": item["title"], "state": item["state"], "resume": item.get("resume"), "checks": {}, "apps": {}}
+        receipts = {receipt_key(receipt): receipt for receipt in item.get("receipts", [])}
         for key in required_checks(manifest, item):
-            state = check_state(repo, tree, manifest, item, key)
+            state = check_state(repo, tree, manifest, item, key, receipts.get((key, None)))
             row["checks"][key] = state["state"]
-            if state["state"] != "passed" and item["state"] == "active":
+            if state["state"] not in ("passed", "different") and item["state"] == "active":
                 attention.append(dict(state, item=item["id"], check=key))
         for key, decision in item.get("waived", {}).items():
             row["checks"][key] = "waived (%s)" % decision
-        if item["state"] == "active" and row["checks"] and all(value == "passed" or value.startswith("waived") for value in row["checks"].values()):
+        complete = [value in ("passed", "different") or value.startswith("waived") for value in row["checks"].values()]
+        named = item.get("behaviours", [])
+        cell_behaviours = named or [{"id": "acceptance", "text": item["acceptance"]}]
+        for name in targets:
+            if name == "core":
+                continue
+            key = name + ":journey"
+            waiver = item.get("waived", {}).get(key)
+            cells = row["apps"][name] = []
+            for behaviour in cell_behaviours:
+                state = check_state(repo, tree, manifest, item, key, receipts.get((key, behaviour["id"] if named else None)))
+                label = {"passed": "present", "not-run": "not-checked"}.get(state["state"], state["state"])
+                cells.append(dict(behaviour, state=label, **{field: state[field] for field in ("why", "decision") if state.get(field)}))
+                if named and not waiver:
+                    satisfied = label in ("present", "different")
+                    complete.append(satisfied)
+                    if not satisfied and item["state"] == "active":
+                        attention.append(dict(state, state=label, item=item["id"], check=key, behaviour=behaviour["id"]))
+        if item["state"] == "active" and complete and all(complete):
             row["state"] = "verified"
         if item["state"] == "active":
             for identifier in item.get("ui_ids", []):
@@ -465,7 +558,7 @@ def assess(repo, state_dir, manifest, paths, ledger):
                     if name != "core" and (name + ":journey") not in item.get("waived", {}) and not tree.mentions(check_patterns(manifest, item, name), identifier):
                         attention.append({"state": "identifier-missing", "item": item["id"], "check": name + ":journey", "why": "Shared identifier %r appears in neither the %s sources nor the core sources" % (identifier, name)})
         matrix.append(row)
-    order = {"failed": 0, "blocked": 1, "identifier-missing": 2, "stale": 3, "not-run": 4}
+    order = {"failed": 0, "blocked": 1, "identifier-missing": 2, "stale": 3, "missing": 4, "not-run": 5, "not-checked": 5}
     attention.sort(key=lambda entry: (order[entry["state"]], entry["item"], entry["check"]))
     runs = read_runs(repo, paths)
     closed = [run for run in runs if run["status"] in OUTCOMES]
@@ -497,7 +590,9 @@ def assess(repo, state_dir, manifest, paths, ledger):
                 "identifier-missing": "Add the shared identifier to that target, or correct the item's --ui-id list: ",
                 "stale": "Rerun the check against the current inputs and record a new receipt: ",
                 "not-run": "Implement and run the check, then record its receipt: ",
-            }[first["state"]] + "%s %s%s" % (first["item"], first["check"], (" (" + first["why"] + ")") if first.get("why") else "")
+                "missing": "Implement the missing behaviour, then verify it: ",
+                "not-checked": "Check whether the app has the behaviour, then record the result: ",
+            }[first["state"]] + result_label(first["item"], first["check"], first.get("behaviour")) + ((" (" + first["why"] + ")") if first.get("why") else "")
         elif planned:
             step = "Activate the next planned item: " + script % "item" + " --id " + planned[0]["id"] + " --state active"
         else:
@@ -521,16 +616,35 @@ def assess(repo, state_dir, manifest, paths, ledger):
     }
 
 
+def result_label(item, check, behaviour):
+    return item + " " + check + (" " + behaviour if behaviour else "")
+
+
 def render_status(repo, state_dir, manifest, paths, ledger):
     view = assess(repo, state_dir, manifest, paths, ledger)
     columns = []
     for row in view["matrix"]:
         columns += [key for key in row["checks"] if key not in columns]
     lines = ["Phase: %s. %s" % (view["phase"], view["reason"]), ""]
-    if view["matrix"]:
+    if columns:
         lines += ["| Item | State | " + " | ".join(columns) + " |", "| --- | --- |" + " --- |" * len(columns)]
         for row in view["matrix"]:
             lines.append("| %s %s | %s | %s |" % (row["id"], row["title"].replace("|", "/"), row["state"], " | ".join(row["checks"].get(key, "n/a") for key in columns)))
+        lines.append("")
+    for row in view["matrix"]:
+        lines += ["### %s %s (%s)" % (row["id"], row["title"], row["state"]), ""]
+        if note := row["resume"]:
+            for key, label in (("status", "Where it stands"), ("next", "Next step"), ("blocker", "Blocker")):
+                if note.get(key):
+                    lines.append("- %s: %s" % (label, " ".join(note[key].splitlines())))
+        else:
+            lines.append("- No resume note recorded.")
+        for app, cells in row["apps"].items():
+            lines.append("- **%s**" % app)
+            for cell in cells:
+                detail = cell.get("decision") or cell.get("why")
+                lines.append("  - %s · %s — %s%s" % (cell["id"], cell["text"].replace("\n", " "), cell["state"],
+                                                     " (%s)" % " ".join(detail.splitlines()) if detail else ""))
         lines.append("")
     handoff = view["last_handoff"]
     if handoff:
@@ -585,6 +699,8 @@ def command_item(repo, state_dir, args):
             raise ValueError("A new item needs --title and --acceptance (the observable result that proves it)")
         item = {"id": "F-%03d" % (len(ledger["items"]) + 1), "title": "", "acceptance": "", "state": "planned", "ui_ids": [], "require": [], "inputs": [], "waived": {}, "receipts": []}
         ledger["items"].append(item)
+    if args.behaviour and not item.get("behaviours") and ever_proven(manifest, item):
+        item["proven_before_behaviours"] = True
     for field, value in [("title", args.title), ("acceptance", args.acceptance)]:
         if value:
             item[field] = value.strip()
@@ -594,6 +710,16 @@ def command_item(repo, state_dir, args):
         parse_check(manifest, key)
         if key not in item["require"]:
             item["require"].append(key)
+    if args.behaviour:
+        if not item.get("behaviours"):
+            # The acceptance-only cells no longer exist once the item has its own rows.
+            item["receipts"] = [receipt for receipt in item["receipts"] if not app_journey(receipt["check"])]
+        behaviours = item.setdefault("behaviours", [])
+        for text in args.behaviour:
+            if not text.strip() or len(text.splitlines()) != 1:
+                raise ValueError("A behaviour must be one nonempty line")
+            if not any(behaviour["text"] == text.strip() for behaviour in behaviours):
+                behaviours.append({"id": "B-%03d" % (len(behaviours) + 1), "text": text.strip()})
     if args.state and args.state != item["state"]:
         if args.state == "dropped":
             if not args.decision:
@@ -609,7 +735,24 @@ def command_item(repo, state_dir, args):
         item["state"] = args.state
     save_ledger(paths, ledger)
     render_status(repo, state_dir, manifest, paths, ledger)
-    return {"item": {key: item[key] for key in ("id", "title", "acceptance", "state", "ui_ids", "require", "inputs")}, "required_checks": required_checks(manifest, item)}
+    return {"item": {key: item[key] for key in ("id", "title", "acceptance", "state", "ui_ids", "require", "inputs")},
+            "behaviours": item.get("behaviours", [{"id": "acceptance", "text": item["acceptance"]}]),
+            "required_checks": required_checks(manifest, item)}
+
+
+def command_resume_note(repo, state_dir, args):
+    manifest, paths, ledger = load_state(repo, state_dir)
+    item = next((item for item in live_items(ledger) if item["id"] == args.item), None)
+    if item is None:
+        raise ValueError("No live item " + args.item)
+    if not args.status.strip() or not args.next.strip():
+        raise ValueError("A resume note needs a nonempty --status and --next")
+    item["resume"] = {"status": args.status.strip(), "next": args.next.strip()}
+    if args.blocker and args.blocker.strip():
+        item["resume"]["blocker"] = args.blocker.strip()
+    save_ledger(paths, ledger)
+    render_status(repo, state_dir, manifest, paths, ledger)
+    return {"item": args.item, "resume": item["resume"]}
 
 
 def command_receipt(repo, state_dir, args):
@@ -619,38 +762,131 @@ def command_receipt(repo, state_dir, args):
     items = [item for item in ledger["items"] if item["id"] in args.item]
     if len(items) != len(set(args.item)):
         raise ValueError("Unknown item among: " + ", ".join(args.item))
+    journey = app_journey(args.check)
+    if not journey and (args.behaviour or args.result in CELL_RESULTS):
+        raise ValueError("Behaviour results need an app journey check, such as ios:journey")
+    if args.behaviour and len(items) != 1:
+        raise ValueError("Record named behaviours for one item at a time; behaviour IDs are local to the item")
+    for item in items:
+        named = {behaviour["id"] for behaviour in item.get("behaviours", [])}
+        if journey and named and not args.behaviour:
+            raise Refused("%s has named behaviours. Pass --behaviour for each behaviour the journey covered." % item["id"])
+        if set(args.behaviour or []) - named:
+            raise ValueError("Unknown behaviour for " + item["id"] + "; list its IDs with `next` or `item --id " + item["id"] + "`")
+    if args.result == "different":
+        if not args.decision:
+            raise Refused("A different behaviour needs --decision with an accepted decision ID.")
+        accepted_decision(paths, args.decision, "Recording a different behaviour")
     evidence_hash = None
     if args.evidence and not args.evidence.startswith(("http://", "https://")):
         evidence_path = local_path(repo, args.evidence)
         if not evidence_path.is_file():
-            raise Refused("Evidence file does not exist: %s. Save the raw output under %s/%s/ first." % (args.evidence, manifest["paths"]["evidence"], run["id"]))
+            raise Refused("Evidence file does not exist: %s. Use an existing artefact or omit --evidence." % args.evidence)
         evidence_hash = hashlib.sha256(evidence_path.read_bytes()).hexdigest()
-    if args.result == "passed":
-        if not args.command_line or not args.evidence:
-            raise Refused("A pass needs --command (what ran) and --evidence (its saved raw output or a durable URL).")
+    result = "passed" if args.result == "present" else args.result
+    if result == "passed":
+        if not args.command_line or ((args.behaviour or args.result == "present") and not args.command_line.strip()):
+            raise Refused("A pass needs --command (what ran).")
         if not args.executed or args.executed < 1 or args.failed:
             raise Refused("A pass needs --executed of at least 1 and no failures. Zero discovered tests, a skipped target or a successful compile is not a pass; record `blocked` with a --note instead.")
-    elif not args.note:
-        raise Refused("A %s result needs --note: the symptom and the smallest reproduction, or what blocks the check." % args.result)
+    elif result != "different" and (not args.note or ((args.behaviour or result == "missing") and not args.note.strip())):
+        if result == "missing":
+            raise Refused("A missing behaviour needs --note saying how its absence was established.")
+        raise Refused("A %s result needs --note: the symptom and the smallest reproduction, or what blocks the check." % result)
     tree = Tree(repo, state_dir)
     context = source_context(repo, state_dir)
     recorded = []
     for item in items:
-        digest, count = check_digest(tree, manifest, item, target)
-        if count == 0:
+        needs_inputs = result not in ("missing", "different") and not (args.behaviour and result == "blocked")
+        if needs_inputs:
+            digest, count = check_digest(tree, manifest, item, target)
+        if needs_inputs and count == 0:
             raise Refused("No file matches the inputs of target %r, so a later change could not make this result stale. Fix the globs with `target`." % target)
-        item["receipts"].append({
-            "check": args.check, "result": args.result, "run_id": run["id"], "at": now().isoformat(),
-            "head": context["head"], "dirty": bool(context["dirty_paths"]), "input_digest": digest, "input_files": count,
-            "command": args.command_line, "evidence": args.evidence, "evidence_sha256": evidence_hash,
+        receipt = {
+            "check": args.check, "result": result, "run_id": run["id"], "at": now().isoformat(),
+            "head": context["head"], "dirty": bool(context["dirty_paths"]),
+            "command": args.command_line,
             "executed": args.executed, "failed": args.failed, "skipped": args.skipped, "environment": args.environment, "note": args.note,
-        })
-        if args.check not in required_checks(manifest, item) and args.check not in item.get("waived", {}):
+        }
+        if needs_inputs:
+            receipt.update(input_digest=digest, input_files=count)
+        if result == "different":
+            receipt["decision"] = args.decision
+        if args.evidence:
+            receipt.update(evidence=args.evidence, evidence_sha256=evidence_hash)
+        for behaviour in dict.fromkeys(args.behaviour or [None]):
+            save_receipt(item, dict(receipt, behaviour=behaviour) if behaviour else receipt)
+        if not args.behaviour and args.check not in required_checks(manifest, item) and args.check not in item.get("waived", {}):
             item["require"].append(args.check)
         recorded.append(item["id"])
     save_ledger(paths, ledger)
     view = render_status(repo, state_dir, manifest, paths, ledger)
     return {"recorded": recorded, "check": args.check, "result": args.result, "run": run["id"], "phase": view["phase"], "do": view["do"]}
+
+
+def command_compact_evidence(repo, state_dir, args):
+    manifest, paths, ledger = load_state(repo, state_dir)
+    patterns = [pattern for target in manifest["targets"].values() for pattern in target["inputs"]]
+    patterns += [pattern for item in ledger["items"] for pattern in item.get("inputs", [])]
+    protected = {(repo / name).resolve() for name in Tree(repo, state_dir).match(patterns)}
+    protected.update(paths.values())
+    protected.add(state_dir / "manifest.json")
+
+    def matches_keep(path):
+        return any(fnmatchcase(path.relative_to(repo).as_posix(), pattern) for pattern in args.keep)
+
+    def keep(path, resolved):
+        return (resolved in protected or paths["runs"] in resolved.parents
+                or ".git" in resolved.relative_to(repo).parts
+                or matches_keep(path) or matches_keep(resolved))
+
+    groups, invalid, kept = {}, {}, set()
+    for item in ledger["items"]:
+        for receipt in item.get("receipts", []):
+            name = evidence_file(receipt)
+            if not name:
+                continue
+            try:
+                resolved = local_path(repo, name)
+            except ValueError as error:
+                invalid[name] = str(error)
+                continue
+            path = repo / name
+            groups.setdefault(resolved, []).append((path, receipt))
+            problem = evidence_problem(path, receipt.get("evidence_sha256"))
+            if problem:
+                invalid[name] = problem + name
+
+    evidence_paths = {path: path.resolve() for path in sorted(paths["evidence"].rglob("*")) if path.is_file()}
+    protected.update(resolved for path, resolved in evidence_paths.items() if matches_keep(path))
+    unreferenced, remove = [], set()
+    for path, resolved in evidence_paths.items():
+        if resolved not in groups:
+            name = path.relative_to(repo).as_posix()
+            unreferenced.append(name)
+            if repo not in resolved.parents or keep(path, resolved):
+                kept.add(name)
+            elif args.prune_unreferenced:
+                remove.add(path)
+
+    archived = 0
+    for resolved, group in groups.items():
+        # Any retained reference protects the file shared by these receipts.
+        if any(receipt["evidence"] in invalid or keep(path, resolved) for path, receipt in group):
+            kept.update(receipt["evidence"] for _, receipt in group if receipt["evidence"] not in invalid)
+            continue
+        for path, receipt in group:
+            receipt["archived_evidence"] = {"path": receipt.pop("evidence"), "sha256": receipt.pop("evidence_sha256")}
+            # Unlink a referenced symlink itself, not an unreferenced target.
+            remove.add(path.parent.resolve() / path.name)
+            archived += 1
+    if archived:
+        # Persist the archive before unlinking so a failed write cannot stale a pass.
+        save_ledger(paths, ledger)
+    for path in sorted(remove):
+        path.unlink(missing_ok=True)
+    return {"archived_receipts": archived, "removed": sorted(path.relative_to(repo).as_posix() for path in remove),
+            "invalid": invalid, "kept": sorted(kept), "unreferenced": unreferenced}
 
 
 def command_waive(repo, state_dir, args):
@@ -727,9 +963,8 @@ def command_start(repo, state_dir, args):
     )
     if not create_text(path, content):
         raise ValueError("Run ID collision; retry")
-    (paths["evidence"] / run_id).mkdir(parents=True, exist_ok=True)
     render_status(repo, state_dir, manifest, paths, ledger)
-    return {"run_id": run_id, "record": path.relative_to(repo).as_posix(), "evidence_dir": (paths["evidence"] / run_id).relative_to(repo).as_posix(), "do": view["do"]}
+    return {"run_id": run_id, "record": path.relative_to(repo).as_posix(), "do": view["do"]}
 
 
 def command_finish(repo, state_dir, args):
@@ -743,9 +978,9 @@ def command_finish(repo, state_dir, args):
             raise Refused("Write the `## %s` section of %s before finishing. For Next action give a command or procedure, its target and the result that would accept it; write `None` only when nothing remains." % (heading, run["record"]))
     unresolved = []
     for item in ledger["items"]:
-        for key in {receipt["check"] for receipt in item.get("receipts", []) if receipt["run_id"] == run["id"]}:
-            if latest_receipt(item, key)["result"] != "passed":
-                unresolved.append(item["id"] + " " + key)
+        for receipt in item.get("receipts", []):
+            if receipt["run_id"] == run["id"] and receipt["result"] in ("failed", "blocked"):
+                unresolved.append(result_label(item["id"], *receipt_key(receipt)))
     if args.outcome == "complete" and unresolved:
         raise Refused("This run recorded checks that still fail or are blocked (%s). Finish as `partial` or `blocked`." % ", ".join(sorted(unresolved)))
     text = text.replace("Run status: in_progress", "Run status: " + args.outcome, 1).replace("\n\n## Source at start", "\n\nFinished: " + now().isoformat() + "\n\n## Source at start", 1)
@@ -760,6 +995,8 @@ def command_next(repo, state_dir, args):
         return {"schema_version": None, "phase": "uninitialized", "do": "Inspect existing plans and records, then run `init`."}
     if data["schema_version"] == 1:
         return {"schema_version": 1, "phase": "legacy", "do": "Run `migrate`. It adds the ledger and product context and keeps every existing record.", "read": sorted(data.get("paths", {}).values())}
+    if data["schema_version"] == 2:
+        return {"schema_version": 2, "phase": "legacy", "do": "Run `migrate`. It keeps the latest receipt for each check and adds app parity.", "read": sorted(data.get("paths", {}).values())}
     manifest, paths, ledger = load_state(repo, state_dir)
     view = assess(repo, state_dir, manifest, paths, ledger)
     if view["open_runs"]:
@@ -792,8 +1029,8 @@ def main():
     sub = add("init", command_init, "Create missing state files and record which copy of this skill is in use. Never overwrites a record.")
     sub.add_argument("--status-doc", help="Existing status document to adopt, relative to the repository")
     sub.add_argument("--decisions-doc", help="Existing decisions document to adopt, relative to the repository")
-    add("migrate", command_migrate, "Upgrade schema 1 state in place, keeping every record.")
-    add("next", command_next, "Read-only. Report the phase, open runs, checks needing attention and one next step.")
+    add("migrate", command_migrate, "Upgrade schema 1 or 2 state in place. Keep only the latest receipt for each check.")
+    add("next", command_next, "Read-only. Report where each item stands, app parity, checks needing attention and one next step.")
     add("resume", command_next, "Alias of next.")
     sub = add("target", command_target, "Declare a target (core, ios, android, web) and the source globs whose changes make its results stale.")
     sub.add_argument("--name", required=True)
@@ -802,24 +1039,35 @@ def main():
     sub.add_argument("--id", help="Existing item to update, such as F-001")
     sub.add_argument("--title")
     sub.add_argument("--acceptance", help="The observable result that proves the item on every target")
+    sub.add_argument("--behaviour", action="append", metavar="TEXT", help="Add a one-line observable behaviour with a stable ID; repeatable")
     sub.add_argument("--state", choices=("planned", "active", "dropped"))
     sub.add_argument("--ui-id", action="append", help="Identifier every UI target must use for this item; repeatable")
     sub.add_argument("--require", action="append", metavar="TARGET:KIND", help="Extra required check, such as android:binding; repeatable. Kinds: " + ", ".join(KINDS))
     sub.add_argument("--inputs", nargs="+", metavar="GLOB", help="Extra files whose changes make this item's results stale")
     sub.add_argument("--decision", help="Accepted decision ID; required to drop an item")
     sub.add_argument("--bypass-reason", help="Why a second item must be active before any slice is proven")
-    sub = add("receipt", command_receipt, "Record one executed check for one or more items in the open run.")
+    sub = add("resume-note", command_resume_note, "Replace an item's current status, next step and optional blocker.")
+    sub.add_argument("--item", required=True)
+    sub.add_argument("--status", required=True)
+    sub.add_argument("--next", required=True)
+    sub.add_argument("--blocker")
+    sub = add("receipt", command_receipt, "Replace the latest result for a check or app behaviour in the open run.")
     sub.add_argument("--item", required=True, action="append", help="Item ID; repeatable when one command covered several items")
     sub.add_argument("--check", required=True, metavar="TARGET:KIND")
-    sub.add_argument("--result", required=True, choices=RESULTS)
+    sub.add_argument("--behaviour", action="append", metavar="ID", help="Behaviour covered by this app journey; repeatable for one item")
+    sub.add_argument("--result", required=True, choices=RESULTS + CELL_RESULTS)
+    sub.add_argument("--decision", help="Accepted decision ID; required for a different behaviour")
     sub.add_argument("--command", dest="command_line", help="The exact command or procedure that ran")
-    sub.add_argument("--evidence", help="Saved raw output inside the repository, or a durable http(s) URL")
+    sub.add_argument("--evidence", help="Optional artefact inside the repository, or a durable http(s) URL")
     sub.add_argument("--executed", type=int)
     sub.add_argument("--failed", type=int, default=0)
     sub.add_argument("--skipped", type=int, default=0)
     sub.add_argument("--environment", help="Host, OS, simulator, emulator or device, ABI and toolchain")
-    sub.add_argument("--note", help="Limits of a pass; required for failed and blocked")
+    sub.add_argument("--note", help="Limits of a pass; required for failed, blocked and missing")
     sub.add_argument("--run", help="Run ID when several runs are open")
+    sub = add("compact-evidence", command_compact_evidence, "Archive file paths and hashes in receipts and delete the corresponding files. Keep named artefacts with --keep.")
+    sub.add_argument("--keep", action="append", default=[], metavar="GLOB", help="Keep files matching a repository-relative glob; repeatable, * also matches /")
+    sub.add_argument("--prune-unreferenced", action="store_true", help="Also delete unreferenced files under the evidence directory, except those kept")
     sub = add("waive", command_waive, "Stop requiring a check for an item, citing the accepted decision that allows the difference.")
     sub.add_argument("--item", required=True)
     sub.add_argument("--check", required=True, metavar="TARGET:KIND")
@@ -835,7 +1083,7 @@ def main():
     sub.add_argument("--revisit", help="The condition that should reopen this decision")
     sub.add_argument("--supersedes", metavar="D-NNN")
     sub.add_argument("--confirms", metavar="D-NNN", help="Turn an assumed decision into an accepted one")
-    sub = add("start", command_start, "Open a run record and its evidence directory. Refuses while another run is open.")
+    sub = add("start", command_start, "Open a run record. Refuses while another run is open.")
     sub.add_argument("--interrupted", nargs="+", metavar="RUN_ID", help="Close these open runs as interrupted after reconciling them")
     sub = add("finish", command_finish, "Close the open run after its Did, Not done and Next action sections are written.")
     sub.add_argument("--outcome", required=True, choices=OUTCOMES)
