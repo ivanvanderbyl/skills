@@ -40,6 +40,7 @@ Rules the script enforces, so plan for them:
 - One source for each shared fact: user-visible strings, accessibility identifiers, design tokens, icons (by a symbolic name each target maps), the sample data hosts show before real data loads, fixtures and journey tests. Targets consume or generate from that source. Record where each lives in `.reflex/product.md`.
 - Every façade (Swift API, SwiftJava, web) maps the same core types, so a new core action fails to compile in each façade until it is mapped.
 - Report each app's behaviour results separately: `present`, `missing`, `different`, `blocked`, `not-checked`, `stale` or `failed`. Do not summarise a mixed item as done.
+- When coordinating a cross-platform UI change, keep one checklist for all required hosts and assign additional review threads independent of the implementation threads. Follow [Coordinate independent platform reviews](references/visual-parity-review.md#coordinate-independent-platform-reviews) before briefing the hosts and again before accepting their work. Treat a difference as a gap unless the user accepted it for a platform-specific purpose and `product.md` lists it.
 
 ## Choose explicit boundaries
 
@@ -75,6 +76,7 @@ Use SwiftJava for the in-process Swift/Kotlin boundary regardless of core size. 
 - Designing or reviewing navigation, or layout for a foldable, tablet, resizable window or desktop browser: [Pane layout and navigation](references/pane-navigation.md)
 - Permissions, OS lifecycle, files, payments, identity and native capabilities: [Platform services](references/platform-services.md)
 - Contract, repository, sync, native and shared UI tests: [Shared tests](references/shared-tests.md)
+- Accepting a host's UI change, reviewing a pull request that changes screens, or closing an item with UI: [Visual parity review](references/visual-parity-review.md)
 - Animation, effects, streaming text, scrolling or keyboard parity: [Motion and native input](references/motion-and-input.md)
 - Generated UI, rich text or embedded web content, only when present: [Rich native content](references/rich-content.md)
 - A failing boundary: [Troubleshooting](references/troubleshooting.md)
@@ -102,7 +104,7 @@ Use an explicit JSON projection or NDJSON CLI for inspectability. Have it call t
 
 Use the shared e2e suite for product journeys through every declared app. Keep fast core and platform-specific unit tests in native Swift Testing/XCTest and Kotlin JUnit suites. Add real native store/migration, transport and lifecycle checks for boundaries a unit test cannot establish. Retain native tests for input, rendering and OS behaviours the shared driver cannot exercise. Use [Shared tests](references/shared-tests.md) for the test layers and their evidence.
 
-When porting an existing interface, verify its transitions and native input through [motion and native input](references/motion-and-input.md). Compare timestamped frame sequences, including the first changed frame and settled content. Static screenshots and shared state tests do not establish animation or keyboard parity. Keep visual parity incomplete until the required comparisons pass or the user accepts a specific difference.
+When porting an existing interface, verify its transitions and native input through [motion and native input](references/motion-and-input.md). Compare timestamped frame sequences, including the first changed frame and settled content. Static screenshots and shared state tests do not establish animation or keyboard parity. Keep visual parity incomplete until the required comparisons pass or the user accepts a specific difference. Check layout, content and controls the same way, against an inventory of the reference screen, as [Visual parity review](references/visual-parity-review.md) describes.
 
 Require the intended tests to execute on every claimed host. Distinguish simulator/emulator, physical device, release artifact and remote CI results in each receipt's `--environment` and `--note`. Validate an independent public consumer and preserve existing failures without weakening assertions to produce a green report.
 
