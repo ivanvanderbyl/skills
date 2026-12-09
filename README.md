@@ -24,6 +24,14 @@ To install the Reflex pattern skill for shared Swift cores and native Apple/Andr
 npx skills add ivanvanderbyl/skills --skill reflex-pattern
 ```
 
+### Optional Amp platform reviews
+
+To give a Reflex coordinator its own reviewer thread for each platform, copy [reflex-review.ts](plugins/reflex-review.ts) into the consuming project's `.amp/plugins/` directory and reload Amp's plugins. Install Reflex under `.agents/skills/reflex-pattern/` in that project. The skill works without the plugin.
+
+Commit the shared checklist in a Reflex run record, including fixture instructions and reference captures the reviewers can open. Push the branch to `origin` under its local name. From the coordinator thread, run **Reflex: Review platforms**, choose the item and run record, then confirm the platforms and revision. Each reviewer gets its own orb and the same commit and checklist. The reviewers send evidence back; the coordinator decides which cells to update in `.reflex`.
+
+Run the command again after pushing a repair to brief the same reviewers on the new revision. It sends to every required platform, including any that received an earlier request before an interruption. Amp keeps the thread IDs in the coordinator's local plugin cache. If the cache is cleared or the coordinator moves to another machine, the next dispatch creates new reviewers. Neither dispatch nor a reviewer reply closes a check automatically.
+
 To install the Duo pattern skill for folding-iPhone layouts:
 
 ```sh
