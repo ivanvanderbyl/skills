@@ -22,18 +22,35 @@ Before comparing anything, list the reference screen one line per element.
 
 Add each line that a person can see or do as a behaviour on the item (`item --behaviour`), so `next` shows a cell for it on every target. A screen inventory is a list of behaviours, not a description in the run record.
 
+## Coordinate independent platform reviews
+
+Before assigning implementation, put the review checklist in the active Reflex run record. Use one row per observable expectation and one result column per required platform, including the reference. Name the item, fixture, starting state, input and expected result. Give every implementation and review thread the same checklist and accepted differences. When the user changes the design, update the checklist, notify all affected threads and reopen the affected checks.
+
+Cover these four questions for each platform. Replace each example with the feature's actual acceptance check; if a category does not apply, say why.
+
+| Review area | Example check on a dismissible overlay | Evidence to inspect |
+| --- | --- | --- |
+| Interaction | Release a short drag, commit a longer one, then dismiss. Does the original item still have its unsent draft and focus? | Drive the real control and assert the resulting item, value and focus. Repeat intermittent inputs and report successes out of attempts. |
+| Visuals | Do the same rows, actions and selection cues fit at compact and expanded widths without clipping? | Compare screenshots of the same content and state at matched widths, text sizes and appearances. |
+| Animation | Does the overlay track the drag and settle correctly on release, reversal and interruption? | Align recordings at the input; inspect the first change, intermediate frames and settled state, including reduced motion. |
+| Visual effects | Does the background lose contrast before foreground labels become readable, in both directions? | Compare the same progress points for blur, tint, opacity and layering against the reference or the accepted native treatment. |
+
+Assign an independent review thread to each required platform. Provide the revision it can run, the reference captures and the checklist. Ask reviewers to exercise the integrated build and compare the results with both the expected outcome and the reference. Implementers' reports help reviewers find the scenario; they do not clear its checks. If independent review or a target is unavailable, leave the affected checks open and name what is missing.
+
+For each cell keep only the latest result, reviewed revision and a receipt or evidence link. The coordinator compares the reports across platforms, sends each mismatch and its reproduction to the owning implementation thread, then has the independent reviewer repeat the same check on the repaired integration revision. Recheck other hosts when a shared change affects them. Close parity only when each applicable cell matches or cites a user-accepted difference; hand off any unresolved cell with its owner and next check.
+
 ## Compare captures
 
 1. Capture the reference and each target from the same fixture. Use the same logical width, appearance, text size and state for each capture. Use the core's sample data so every target shows the same rows.
 2. Put the captures side by side and check them against the inventory one line at a time. Compare content and order as well as presence: the same row fields, strings, number and date formats, sort order and default expansion.
 3. Compare the design tokens: colour roles, type steps, spacing, radii, and the current, selected and disabled treatments. A value that does not come from the token source is a gap, even when it looks close.
-4. Record each target's result per behaviour with `receipt --check <target>:visual --evidence <capture>`. Use `present`, `missing`, or `different --decision D-NNN`.
+4. Use `<target>:journey` with `--behaviour` for individual behaviour results. Use item-level `<target>:visual` and `<target>:motion` receipts for executed comparisons, with `passed`, `failed` or `blocked` and a link to the relevant evidence. Keep raw test output out of the checklist.
 
 Source reading can find a gap. It cannot close one. Close a gap with a capture of the state that showed it.
 
 ## Report gaps
 
-- Report each gap as `missing` or `different`. Never report a work item as done with a gap listed as a limitation. When you would write "simpler on iOS" or "web only" in a final reply, either fix the gap or ask the user whether to accept it, and restate what each target shows.
+- Record an observed absence as `missing`, a wrong result as `failed` and a user-accepted difference as `different` with its decision ID. A check you could not run is `blocked`, not evidence that the behaviour is missing. When you would write "simpler on iOS" or "web only" in a final reply, either fix the gap or ask the user whether to accept it, and restate what each target shows.
 - Before building a platform-specific difference, ask the user and record the decision. Do not record it after it ships.
 - Do not close a work item while any inventory line is `missing` on a required target, or `different` without a decision.
 - When a slice cannot include a whole screen on one target, record the missing behaviours on that target and name the follow-up item. Do not add a smaller version of the screen and mark it present.

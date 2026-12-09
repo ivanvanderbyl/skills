@@ -40,7 +40,7 @@ Rules the script enforces, so plan for them:
 - One source for each shared fact: user-visible strings, accessibility identifiers, design tokens, icons (by a symbolic name each target maps), the sample data hosts show before real data loads, fixtures and journey tests. Targets consume or generate from that source. Record where each lives in `.reflex/product.md`.
 - Every façade (Swift API, SwiftJava, web) maps the same core types, so a new core action fails to compile in each façade until it is mapped.
 - Report each app's behaviour results separately: `present`, `missing`, `different`, `blocked`, `not-checked`, `stale` or `failed`. Do not summarise a mixed item as done.
-- Treat every visible difference between targets as a gap unless the user accepted it for a platform-specific purpose and `product.md` lists it. Review each UI change against the screen's reference target with [Visual parity review](references/visual-parity-review.md).
+- When coordinating a cross-platform UI change, keep one checklist for all required hosts and assign additional review threads independent of the implementation threads. Follow [Coordinate independent platform reviews](references/visual-parity-review.md#coordinate-independent-platform-reviews) before briefing the hosts and again before accepting their work. Treat a difference as a gap unless the user accepted it for a platform-specific purpose and `product.md` lists it.
 
 ## Choose explicit boundaries
 
