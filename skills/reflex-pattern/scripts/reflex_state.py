@@ -18,6 +18,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 
 VERSION = 3
@@ -367,8 +368,22 @@ def check_patterns(manifest, item, target):
     return patterns + item.get("inputs", [])
 
 
-def check_digest(tree, manifest, item, target):
+def comparison(key):
+    return key.partition(":")[2] in ("visual", "motion")
+
+
+def ui_item(item):
+    return bool(item.get("ui") or item.get("motion") or item.get("ui_ids") or item.get("review_spec")
+                or any(comparison(key) for key in item.get("require", [])))
+
+
+def check_digest(tree, manifest, item, target, key):
     extra = {"acceptance": item["acceptance"], "ui_ids": item.get("ui_ids", [])}
+    if comparison(key):
+        extra["inventory"] = item.get("behaviours", [])
+        spec = item.get("review_spec")
+        if spec:
+            extra["review_spec"] = [spec, tree.file_hash(spec)]
     # Leave existing digests unchanged until a host returns to scope.
     if restored := manifest["targets"][target].get("restored_at"):
         extra["restored_at"] = restored
@@ -383,6 +398,12 @@ def app_journey(key):
 def required_checks(manifest, item):
     targets = manifest["targets"]
     keys = (["core:unit"] if "core" in targets else []) + [name + ":journey" for name in targets if name != "core"]
+    if ui_item(item):
+        for name in targets:
+            if name != "core":
+                keys.append(name + ":visual")
+                if item.get("motion"):
+                    keys.append(name + ":motion")
     for key in item.get("require", []):
         if key not in keys and key.partition(":")[0] in targets:
             keys.append(key)
@@ -418,16 +439,34 @@ def evidence_problem(path, recorded_hash):
     return None
 
 
-def check_state(repo, tree, manifest, item, key, receipt):
+def review_problem(receipt):
+    for field in ("reviewer", "implementer", "revision", "evidence"):
+        if not (receipt.get(field) or "").strip():
+            return "A comparison needs --" + field
+    if receipt["reviewer"].strip().casefold() == receipt["implementer"].strip().casefold():
+        return "The reviewer must be independent of the implementer."
+    if receipt["revision"] != receipt["head"] or receipt["dirty"]:
+        return "Review the clean integration commit and supply its full SHA with --revision."
+    if receipt.get("skipped"):
+        return "A comparison cannot pass with skipped checks."
+    if not evidence_file(receipt) and (any(c.isspace() for c in receipt["evidence"]) or not urlsplit(receipt["evidence"]).hostname):
+        return "Supply a durable evidence URL or a capture in the repository."
+
+
+def check_state(repo, tree, manifest, item, key, receipt, decisions):
     if receipt is None:
         return {"state": "not-run"}
     detail = {"run": receipt["run_id"], "at": receipt["at"]}
     if receipt["result"] == "different":
+        if not valid_exception(decisions, receipt["decision"], item, key, receipt.get("behaviour")):
+            return dict(detail, state="stale", why="Review decision " + receipt["decision"] + " is no longer valid.")
         return dict(detail, state="different", decision=receipt["decision"])
     if receipt["result"] != "passed":
         return dict(detail, state=receipt["result"], why=receipt.get("note") or receipt.get("command"))
-    if check_digest(tree, manifest, item, key.partition(":")[0])[0] != receipt["input_digest"]:
-        return dict(detail, state="stale", why="Inputs or acceptance changed since the pass recorded at " + str(receipt.get("head"))[:12])
+    if comparison(key) and (problem := review_problem(receipt)):
+        return dict(detail, state="stale", why=problem)
+    if check_digest(tree, manifest, item, key.partition(":")[0], key)[0] != receipt["input_digest"]:
+        return dict(detail, state="stale", why="Inputs, acceptance or review inventory changed since the pass recorded at " + str(receipt.get("head"))[:12])
     evidence = evidence_file(receipt)
     if evidence and (problem := evidence_problem(repo / evidence, receipt.get("evidence_sha256"))):
         return dict(detail, state="stale", why=problem + evidence)
@@ -460,18 +499,50 @@ def read_decisions(paths):
         heading = re.match(r"## (D-\d+) · (.*)", block)
         if not heading:
             continue
-        fields = dict(re.findall(r"(?m)^- (Authority|Supersedes|Confirms): (.*)$", block))
+        fields = dict(re.findall(r"(?m)^- (Authority|Supersedes|Confirms|Scope): (.*)$", block))
         decisions.append({"id": heading.group(1), "title": heading.group(2).strip(), "fields": fields})
     by_id = {decision["id"]: decision for decision in decisions}
     for decision in decisions:
         decision["status"] = "assumed" if decision["fields"].get("Authority", "").startswith("assumption") else "accepted"
+    # Supersession is permanent. Replacing a replacement never revives an older decision.
     for decision in decisions:
-        confirmed, superseded = decision["fields"].get("Confirms"), decision["fields"].get("Supersedes")
-        if confirmed in by_id and decision["status"] == "accepted":
-            by_id[confirmed]["status"] = "accepted"
+        superseded = decision["fields"].get("Supersedes")
         if superseded in by_id:
             by_id[superseded]["status"] = "superseded"
+    for decision in reversed(decisions):
+        if decision["status"] == "superseded":
+            continue
+        confirmed = decision["fields"].get("Confirms")
+        if confirmed in by_id and decision["status"] == "accepted" and by_id[confirmed]["status"] == "assumed":
+            by_id[confirmed]["status"] = "accepted"
     return decisions
+
+
+def valid_exception(decisions, decision_id, item, key, behaviour=None):
+    decision = decisions.get(decision_id)
+    if not decision or decision["status"] != "accepted":
+        return False
+    if not ui_item(item) and not app_journey(key) and not comparison(key):
+        return True
+    scope = " ".join(filter(None, (item["id"], key, behaviour)))
+    for candidate in decisions.values():
+        fields = candidate["fields"]
+        if candidate["id"] != decision_id and fields.get("Confirms") != decision_id:
+            continue
+        authority = fields.get("Authority", "")
+        if candidate["status"] != "accepted" or not authority.startswith("user:") or not authority[5:].strip():
+            continue
+        recorded = fields.get("Scope", decision["fields"].get("Scope"))
+        if recorded == scope or (not recorded and not ui_item(item)):
+            return True
+    return False
+
+
+def require_exception(paths, decision_id, item, key, behaviour=None):
+    decisions = {d["id"]: d for d in read_decisions(paths)}
+    if not valid_exception(decisions, decision_id, item, key, behaviour):
+        scope = " ".join(filter(None, (item["id"], key, behaviour)))
+        raise Refused('Cite a current user decision with --scope "' + scope + '".')
 
 
 def accepted_decision(paths, decision_id, purpose):
@@ -531,11 +602,24 @@ def assess(repo, state_dir, manifest, paths, ledger):
     tree = Tree(repo, state_dir)
     targets = manifest["targets"]
     attention, matrix = [], []
-    for item in live_items(ledger):
+    decisions = {d["id"]: d for d in read_decisions(paths)}
+    for stored in live_items(ledger):
+        # Ignore revoked waivers without rewriting history. The underlying check is due again.
+        item = dict(stored, waived={key: decision for key, decision in stored.get("waived", {}).items()
+                                   if valid_exception(decisions, decision, stored, key)})
         row = {"id": item["id"], "title": item["title"], "state": item["state"], "resume": item.get("resume"), "checks": {}, "apps": {}}
         receipts = {receipt_key(receipt): receipt for receipt in item.get("receipts", [])}
-        for key in required_checks(manifest, item):
-            state = check_state(repo, tree, manifest, item, key, receipts.get((key, None)))
+        required = required_checks(manifest, item)
+        # Compare against the most recently reviewed build. Keep earlier hosts open
+        # until independently rechecked, even if the edit was in another host.
+        reviews = [receipts[(key, None)] for key in required
+                   if comparison(key) and (key, None) in receipts and receipts[(key, None)].get("revision")]
+        revision = max(reviews, key=lambda review: review["at"])["revision"] if reviews else None
+        for key in required:
+            receipt = receipts.get((key, None))
+            state = check_state(repo, tree, manifest, item, key, receipt, decisions)
+            if comparison(key) and state["state"] == "passed" and receipt["revision"] != revision:
+                state = {"state": "stale", "why": "Repeat comparison on integration revision " + revision}
             row["checks"][key] = state["state"]
             if state["state"] not in ("passed", "different") and item["state"] == "active":
                 attention.append(dict(state, item=item["id"], check=key))
@@ -552,7 +636,7 @@ def assess(repo, state_dir, manifest, paths, ledger):
             waiver = item.get("waived", {}).get(key)
             cells = row["apps"][name] = []
             for behaviour in cell_behaviours:
-                state = check_state(repo, tree, manifest, item, key, receipts.get((key, behaviour["id"] if named else None)))
+                state = check_state(repo, tree, manifest, item, key, receipts.get((key, behaviour["id"] if named else None)), decisions)
                 label = {"passed": "present", "not-run": "not-checked"}.get(state["state"], state["state"])
                 cells.append(dict(behaviour, state=label, **{field: state[field] for field in ("why", "decision") if state.get(field)}))
                 if named and not waiver:
@@ -560,13 +644,14 @@ def assess(repo, state_dir, manifest, paths, ledger):
                     complete.append(satisfied)
                     if not satisfied and item["state"] == "active":
                         attention.append(dict(state, state=label, item=item["id"], check=key, behaviour=behaviour["id"]))
-        if item["state"] == "active" and complete and all(complete):
-            row["state"] = "verified"
         if item["state"] == "active":
             for identifier in item.get("ui_ids", []):
                 for name in targets:
                     if name != "core" and (name + ":journey") not in item.get("waived", {}) and not tree.mentions(check_patterns(manifest, item, name), identifier):
+                        complete.append(False)
                         attention.append({"state": "identifier-missing", "item": item["id"], "check": name + ":journey", "why": "Shared identifier %r appears in neither the %s sources nor the core sources" % (identifier, name)})
+        if item["state"] == "active" and complete and all(complete):
+            row["state"] = "verified"
         matrix.append(row)
     order = {"failed": 0, "blocked": 1, "identifier-missing": 2, "stale": 3, "missing": 4, "not-run": 5, "not-checked": 5}
     attention.sort(key=lambda entry: (order[entry["state"]], entry["item"], entry["check"]))
@@ -574,7 +659,7 @@ def assess(repo, state_dir, manifest, paths, ledger):
     closed = [run for run in runs if run["status"] in OUTCOMES]
     opened = [run for run in runs if run["status"] == "in_progress"]
     interrupted = [run["id"] for run in runs if run["status"] == "interrupted" and (not closed or run["id"] > closed[-1]["id"])]
-    assumed = [decision for decision in read_decisions(paths) if decision["status"] == "assumed"]
+    assumed = [decision for decision in decisions.values() if decision["status"] == "assumed"]
     product = paths["product"].read_text(encoding="utf-8") if paths["product"].is_file() else INCOMPLETE
     script = "python3 " + str(Path(__file__).resolve()) + " %s --repo " + str(repo)
     items = live_items(ledger)
@@ -736,6 +821,15 @@ def command_item(repo, state_dir, args):
         ledger["items"].append(item)
     if args.behaviour and not item.get("behaviours") and ever_proven(manifest, item):
         item["proven_before_behaviours"] = True
+    if args.ui or args.motion or args.review_spec:
+        item["ui"] = True
+    if args.motion:
+        item["motion"] = True
+    if args.review_spec:
+        spec = local_path(repo, args.review_spec)
+        if not spec.is_file():
+            raise Refused("Write the review checklist before registering --review-spec.")
+        item["review_spec"] = spec.relative_to(repo).as_posix()
     for field, value in [("title", args.title), ("acceptance", args.acceptance)]:
         if value:
             item[field] = value.strip()
@@ -811,7 +905,9 @@ def command_receipt(repo, state_dir, args):
     if args.result == "different":
         if not args.decision:
             raise Refused("A different behaviour needs --decision with an accepted decision ID.")
-        accepted_decision(paths, args.decision, "Recording a different behaviour")
+        for item in items:
+            for behaviour in args.behaviour or [None]:
+                require_exception(paths, args.decision, item, args.check, behaviour)
     evidence_hash = None
     if args.evidence and not args.evidence.startswith(("http://", "https://")):
         evidence_path = local_path(repo, args.evidence)
@@ -819,8 +915,10 @@ def command_receipt(repo, state_dir, args):
             raise Refused("Evidence file does not exist: %s. Use an existing artefact or omit --evidence." % args.evidence)
         evidence_hash = hashlib.sha256(evidence_path.read_bytes()).hexdigest()
     result = "passed" if args.result == "present" else args.result
+    if args.skipped < 0 or args.failed < 0 or (args.executed is not None and args.executed < 0):
+        raise ValueError("Test counts cannot be negative")
     if result == "passed":
-        if not args.command_line or ((args.behaviour or args.result == "present") and not args.command_line.strip()):
+        if not (args.command_line or "").strip():
             raise Refused("A pass needs --command (what ran).")
         if not args.executed or args.executed < 1 or args.failed:
             raise Refused("A pass needs --executed of at least 1 and no failures. Zero discovered tests, a skipped target or a successful compile is not a pass; record `blocked` with a --note instead.")
@@ -834,7 +932,7 @@ def command_receipt(repo, state_dir, args):
     for item in items:
         needs_inputs = result not in ("missing", "different") and not (args.behaviour and result == "blocked")
         if needs_inputs:
-            digest, count = check_digest(tree, manifest, item, target)
+            digest, count = check_digest(tree, manifest, item, target, args.check)
         if needs_inputs and count == 0:
             raise Refused("No file matches the inputs of target %r, so a later change could not make this result stale. Fix the globs with `target`." % target)
         receipt = {
@@ -849,6 +947,15 @@ def command_receipt(repo, state_dir, args):
             receipt["decision"] = args.decision
         if args.evidence:
             receipt.update(evidence=args.evidence, evidence_sha256=evidence_hash)
+        if comparison(args.check) and result == "passed":
+            receipt.update(reviewer=args.reviewer, implementer=args.implementer, revision=args.revision)
+            if problem := review_problem(receipt):
+                raise Refused(problem)
+            if evidence_file(receipt) and evidence_path.stat().st_size == 0:
+                raise Refused("A comparison needs nonempty evidence.")
+            spec = item.get("review_spec")
+            if spec and (not local_path(repo, spec).is_file() or git(repo, "show", "HEAD:" + spec) != local_path(repo, spec).read_bytes()):
+                raise Refused("Commit the current review specification before accepting comparisons.")
         for behaviour in dict.fromkeys(args.behaviour or [None]):
             save_receipt(item, dict(receipt, behaviour=behaviour) if behaviour else receipt)
         if not args.behaviour and args.check not in required_checks(manifest, item) and args.check not in item.get("waived", {}):
@@ -888,6 +995,8 @@ def command_compact_evidence(repo, state_dir, args):
                 invalid[name] = str(error)
                 continue
             path = repo / name
+            if comparison(receipt["check"]) and receipt["result"] == "passed":
+                protected.add(resolved)
             groups.setdefault(resolved, []).append((path, receipt))
             problem = evidence_problem(path, receipt.get("evidence_sha256"))
             if problem:
@@ -932,6 +1041,7 @@ def command_waive(repo, state_dir, args):
     matches = [item for item in ledger["items"] if item["id"] == args.item]
     if not matches:
         raise ValueError("No item " + args.item)
+    require_exception(paths, args.decision, matches[0], args.check)
     matches[0].setdefault("waived", {})[args.check] = args.decision
     save_ledger(paths, ledger)
     render_status(repo, state_dir, manifest, paths, ledger)
@@ -1082,6 +1192,9 @@ def main():
     sub.add_argument("--acceptance", help="The observable result that proves the item on every target")
     sub.add_argument("--behaviour", action="append", metavar="TEXT", help="Add a one-line observable behaviour with a stable ID; repeatable")
     sub.add_argument("--state", choices=("planned", "active", "dropped"))
+    sub.add_argument("--ui", action="store_true", help="Require independent visual review on every selected host")
+    sub.add_argument("--motion", action="store_true", help="Require visual and motion review on every selected host")
+    sub.add_argument("--review-spec", help="Committed item checklist with fixture and reference versions. Implies --ui")
     sub.add_argument("--ui-id", action="append", help="Identifier every UI target must use for this item; repeatable")
     sub.add_argument("--require", action="append", metavar="TARGET:KIND", help="Extra required check, such as android:binding; repeatable. Kinds: " + ", ".join(KINDS))
     sub.add_argument("--inputs", nargs="+", metavar="GLOB", help="Extra files whose changes make this item's results stale")
@@ -1099,6 +1212,9 @@ def main():
     sub.add_argument("--result", required=True, choices=RESULTS + CELL_RESULTS)
     sub.add_argument("--decision", help="Accepted decision ID; required for a different behaviour")
     sub.add_argument("--command", dest="command_line", help="The exact command or procedure that ran")
+    sub.add_argument("--reviewer", help="Independent review thread or person ID")
+    sub.add_argument("--implementer", help="Implementation thread or person ID")
+    sub.add_argument("--revision", help="Full reviewed integration commit SHA")
     sub.add_argument("--evidence", help="Optional artefact inside the repository, or a durable http(s) URL")
     sub.add_argument("--executed", type=int)
     sub.add_argument("--failed", type=int, default=0)

@@ -75,11 +75,26 @@ reflex_state.py item --repo <root> --id F-001 --behaviour "A save error keeps th
 
 - Items get stable IDs (`F-001`), and each item's behaviours get their own stable IDs (`B-001`, `B-002`). Cite both IDs when referring to a behaviour.
 - Without listed behaviours, the acceptance text is the only behaviour and existing `<target>:journey` commands still work. Adding the first named behaviour replaces the acceptance-only cells with unchecked rows. Prior slice proof still counts when choosing the phase or activating another item, but it does not verify the new rows. A shared journey names the behaviour IDs it covers.
-- Keep checks such as `core:unit` and `android:binding` per item. The helper requires `core:unit` when core is declared. For UI items follow [visual parity review](visual-parity-review.md) and require visual checks before implementation. Use `--require` for other checks, such as `ios:store` for a real migration or `android:motion`. The kinds are unit, integration, binding, store, journey, visual and motion.
+- Keep checks such as `core:unit` and `android:binding` per item. The helper requires `core:unit` when core is declared. For UI items follow [visual parity review](visual-parity-review.md) and set `--ui` before implementation. A UI ID, review specification or visual/motion requirement also enables independent visual checks for each selected host. Use `--motion` for transitions on all selected hosts. Use `--require` for other checks, such as `ios:store` for a real migration or `android:motion`. The kinds are unit, integration, binding, store, journey, visual and motion.
 - `--ui-id` names an identifier every UI target must use. Define it once, in the core or in a file every target reads. `next` reports a target when the identifier appears in neither that target's sources nor the core's. Define an item's identifiers in its first core change; until then most of the attention list is `identifier-missing` noise.
-- Adding an app target adds a cell for every behaviour. Dropping an item, waiving a check with `waive` or recording a different behaviour needs the ID of a decision the user or a cited source settled. An assumption does not qualify. An app journey waiver still exempts that target's journey from the item's required checks; use `different` to cite a decision for one named behaviour rather than waive the whole journey.
+- Adding an app target adds a cell for every behaviour. Dropping an item needs an accepted decision. Use a current user decision for a different behaviour or UI waiver. An assumption does not qualify. An app journey waiver still exempts that target's journey from the item's required checks; use `different` to cite a decision for one named behaviour rather than waive the whole journey.
 
 ## Receipts
+
+For UI work register the stable per-item checklist, including the page map, fixture and reference versions, then commit it with the integration build. Keep variable run results out of this file. Add fixture files outside the state directory with `item --inputs` where relevant. Use `--ui` to backfill older UI items without identifiers or comparisons. An unmarked journey alone carries no claim of visual verification.
+
+```sh
+reflex_state.py item --repo . --id F-001 --ui --review-spec docs/reviews/F-001.md
+# After independent review of the clean integration build, use the SHA returned by the reviewer.
+reflex_state.py receipt --repo . --item F-001 --check web:visual --result passed \
+  --implementer "$IMPLEMENTATION_THREAD" --reviewer "$REVIEW_THREAD" --revision "$REVIEWED_SHA" \
+  --command "Compare compact and expanded captures against F-001" --executed 2 --failed 0 --skipped 0 \
+  --environment "Chromium, production build" --evidence .reflex/evidence/F-001-web.png
+```
+
+For visual and motion passes the helper requires a clean Git checkout outside the state directory, matching full HEAD SHA, distinct nonblank identities, no skipped checks, and a nonempty local file or durable HTTP(S) link. Store fresh captures under `.reflex/evidence/` or in the artifact store. Compaction keeps local comparison evidence. Verify the actual reviewer, revision, content and URL accessibility yourself. The helper cannot authenticate people, inspect screenshots or fetch URLs. Record missing evidence as blocked.
+
+New behaviour rows or a changed review specification reopen affected comparisons. Previous comparison passes lacking the required fields become stale. Existing core and journey passes retain their own input rules. A `different` result uses the user's decision or current confirmation. For UI work use an exact `decide --scope "F-001 web:journey B-001"` for a named behaviour, or `--scope "F-001 web:visual"` for a waiver. Omit the behaviour ID for an implicit journey. Superseding the decision or its confirmation reopens the affected exception. Keep technical decisions distinct from product approval.
 
 A receipt records the latest result for an item-level check or for one behaviour on one app. For an app journey that asserts several behaviours, repeat `--behaviour` for the IDs it actually covers on that target. Omit the flag for an item with only its implicit acceptance behaviour.
 
@@ -92,7 +107,7 @@ reflex_state.py receipt --repo <root> --item F-001 --check android:journey --beh
 - `failed` and `blocked` need a `--note` with the symptom and the smallest reproduction, or what blocks the check. A blocker explains missing evidence. It never becomes a pass.
 - `missing` needs a `--note` saying how you established the absence. `different` needs `--decision D-NNN` for the accepted difference. With no result the cell reads `not-checked`; there is nothing to record. `missing` and `blocked` stay as recorded until replaced.
 - A pass stores a digest of the target's sources, the core's sources and the item's acceptance text. When any of them change, the helper reports the pass as `stale` and the check must run again. A change to the core therefore reopens every target.
-- Use `--evidence` when the check produces an artifact worth reviewing, such as a screenshot or recording for a `visual` or `motion` check. Give its repository-relative file path or durable URL. Editing or deleting a file named by a pass makes that pass stale.
+- Use `--evidence` for every passing visual or motion comparison and optionally for other checks. Give its repository-relative file path or durable URL. Editing or deleting a file named by a pass makes that pass stale.
 - State the limits of a pass in `--note`: simulator or device, debug or release, which data was synthetic. Report states as the helper prints them. `not-run` and `stale` are never "probably fine".
 - Recording again replaces the result on one line of `ledger.json`. Look in git history for earlier results.
 - Record `--environment` that the project's setup script reproduces. A check that a second machine prepared by that setup cannot rerun, because a tool such as `zip` or `adb` was installed by hand, is weaker evidence than it looks.
@@ -147,6 +162,8 @@ In the final reply, state the outcome, what was verified on which target, what i
 Before `init`, look for existing plans, architecture decisions and validation documents. Adopt them with `init --status-doc docs/port-status.md --decisions-doc docs/architecture-decisions.md` so the project keeps one of each. The helper adds its generated block to an adopted status document and leaves the rest alone. Entries in an adopted decisions document count only when they use the `## D-NNN · Title` heading that `decide` writes. `decide` refuses while the file holds other `## D` headings, so rename them first. Pass `--state-dir` on every command when the project keeps state somewhere other than `.reflex`.
 
 ## Several repositories or workers
+
+In Amp use [one coordinator and separate implementation threads](amp-threads.md).
 
 - When the Apple and Android apps live in separate repositories, keep one state directory in the repository that owns the core. Record the other repository's URL, revision and the consumed artifact version in each receipt's `--environment`, and put a pointer to the state directory in the other repository's guidance file.
 - The helper does not lock. One coordinator runs `start`, `receipt` and `finish` and allocates item and decision IDs with `item` and `decide` on the common base. If branches already exist, bring in those records before citing their IDs. Independent allocations on sibling branches can give different records the same ID, even with one coordinator.

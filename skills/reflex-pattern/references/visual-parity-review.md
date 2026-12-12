@@ -24,7 +24,7 @@ Add each line that a person can see or do as a behaviour on the item (`item --be
 
 ## Coordinate independent platform reviews
 
-Before assigning implementation, put the review checklist in the active Reflex run record. Use one row per observable expectation and one result column per required platform, including the reference. Name the item, fixture, starting state, input and expected result. Give every implementation and review thread the same checklist, page map, default exclusions and accepted differences. Require `<host>:visual` on the item for each selected host and `<host>:motion` for changed transitions. When the user changes the design, update the checklist, notify all affected threads and reopen the affected checks.
+Before assigning implementation, put the review checklist in the active Reflex run record. Use one row per observable expectation and one result column per required platform, including the reference. Name the item, fixture, starting state, input and expected result. Give every implementation and review thread the same checklist, page map, default exclusions and accepted differences. Use `item --ui` for visual checks across selected hosts or `item --motion` for both visual and motion checks. Pin the reference, fixture and expectations with `--review-spec` as described in [receipts](evidence-and-resumption.md#receipts). Follow [Amp implementation threads](amp-threads.md) when coordinating in Amp. When the user changes the design, update the checklist, notify all affected threads and reopen the affected checks.
 
 Cover these four questions for each platform. Replace each example with the feature's actual acceptance check; if a category does not apply, say why.
 
@@ -46,7 +46,7 @@ For each cell keep only the latest result, reviewed revision and a receipt or ev
 3. Compare the design tokens: colour roles, type steps, spacing, radii, and the current, selected and disabled treatments. For app-drawn controls a value outside the token source is a gap. For mapped system controls check the specified native treatment and fallback.
 4. Use `<target>:journey` with `--behaviour` for individual behaviour results. Use item-level `<target>:visual` and `<target>:motion` receipts for executed comparisons, with `passed`, `failed` or `blocked` and a link to the relevant evidence. Keep raw test output out of the checklist.
 
-Source reading can find a gap. It cannot close one. Close a gap with a capture of the state that showed it.
+Each passing comparison needs distinct reviewer and implementer IDs, the full reviewed SHA and evidence. Source reading can find a gap. It cannot close one. Close a gap with a capture of the state that showed it.
 
 ## Report gaps
 
