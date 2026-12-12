@@ -4,7 +4,7 @@ Read this reference before you accept a host's UI change, review a pull request 
 
 Compare every selected host to the [page map](platforms-and-pages.md) first. Match web and Android styling at equivalent sizes. For listed iOS controls, verify native Liquid Glass or its system fallback. Exclude only the mapped material and system geometry from matching. Check legibility, focus, actions and outcomes everywhere. Include [gesture cancellation, control locations and hit tests](platform-interactions.md#prove-the-mapping) in the checklist where applicable. Compare each host with its mapped input behaviour. A native gesture cannot excuse a missing visible control. Treat other differences as gaps unless accepted by the user.
 
-Use the [Python-driven comparison](visual-journeys.md) for every UI flow. Require the same e2e test ID, fixture, profile and ordered checkpoint captures. Include the browser column whenever web is selected. Missing captures leave visual review open.
+Use the [TypeScript e2e comparison](visual-journeys.md) for every UI flow. Require the same e2e test ID, fixture, profile and ordered checkpoint captures. Include the browser column whenever web is selected. Missing captures leave visual review open.
 
 ## Name the reference and the accepted differences
 

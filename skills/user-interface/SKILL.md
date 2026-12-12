@@ -11,7 +11,7 @@ Match web and Android styling at equivalent sizes. Use native Liquid Glass for e
 
 Map edge ownership, cancellation, control locations and touch bounds with the [interaction defaults](references/graphical-design-guide.md#interaction-defaults). Include them in the handoff and verify them on each selected host.
 
-For Reflex work, specify named visual checkpoints in the handoff. Python runs one shared e2e journey across the selected hosts. Require a browser screenshot whenever web is selected and compare matching native captures before signing off.
+For Reflex work, specify named visual checkpoints in the handoff. Run one shared TypeScript e2e journey across the selected hosts. Require a browser screenshot whenever web is selected and compare matching native captures before signing off.
 
 ## Resources
 
