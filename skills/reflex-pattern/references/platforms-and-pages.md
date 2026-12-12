@@ -24,6 +24,8 @@ Inventory every planned route and its parent. For each page, write the accessibi
 
 Classify each region as shell chrome, a navigation pane or a temporary overlay. Specify its measured container, size ranges and exact boundary behaviour. Resolve each breakpoint once. Use the [pane snapshot](pane-navigation.md) for path visibility. A rail outside the path can adapt separately. Host CSS must never hide a pane the snapshot exposes.
 
+Before assigning hosts, map [edge gestures, control locations and touch bounds](platform-interactions.md). Name the owner of Back, the outcome of commit and cancellation, and the visible alternative to each gesture.
+
 ### Example · Transactions with a selected entry
 
 Shared hierarchy: account frame → main navigation → Transactions (search, filters, list) → transaction details (Edit, Close) → edit dialog (Save, Cancel). The list and detail are path panes. The navigation rail is shell chrome. The dialog is transient.

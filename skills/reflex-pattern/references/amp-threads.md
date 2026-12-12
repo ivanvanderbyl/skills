@@ -4,7 +4,7 @@ Use one coordinator thread for the feature. For each independent implementation 
 
 ## Prepare the work
 
-1. The coordinator reads `next`, opens one run, allocates the item and behaviour IDs and records the selected hosts and core. Give each new UI item `--ui` or `--motion` and a versioned `--review-spec` file. Include the [page map](platforms-and-pages.md), stable IDs, reference, fixture revision, expected outcomes and any approved exclusions. Keep results in the run record, outside the specification.
+1. The coordinator reads `next`, opens one run, allocates the item and behaviour IDs and records the selected hosts and core. Give each new UI item `--ui` or `--motion` and a versioned `--review-spec` file. Include the [page map](platforms-and-pages.md), stable IDs, reference, fixture revision, expected outcomes and any approved exclusions. Include the [interaction map](platform-interactions.md) with gesture ownership, control placement and measured target sizes for each host. Ask reviewers for cancellation and hit-test results. Keep results in the run record, outside the specification.
 2. Record one row per assignment in the run record. Include the item, role, host, thread ID, branch, base SHA, allowed files, dependency, expected handoff and latest status. The coordinator alone changes the ledger, decisions, run and shared checklist. Workers never interrupt the coordinator's open run.
 3. Commit the common base. Make it available through the agreed remote branch or explicitly transfer the files. Each orb has a separate checkout. A message alone does not transfer a local edit. Ask workers to confirm their base and the current brief before editing.
 

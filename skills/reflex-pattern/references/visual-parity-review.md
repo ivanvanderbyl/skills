@@ -2,7 +2,7 @@
 
 Read this reference before you accept a host's UI change, review a pull request that changes any target's screens, or report a work item as done. Shared state, a shared journey and a green build do not show that the screens match. A target can pass every check and still lack a control, a column, a nesting level or a state that the reference has.
 
-Compare every selected host to the [page map](platforms-and-pages.md) first. Match web and Android styling at equivalent sizes. For listed iOS controls, verify native Liquid Glass or its system fallback. Exclude only the mapped material and system geometry from matching. Check legibility, focus, actions and outcomes everywhere. Treat other differences as gaps unless accepted by the user.
+Compare every selected host to the [page map](platforms-and-pages.md) first. Match web and Android styling at equivalent sizes. For listed iOS controls, verify native Liquid Glass or its system fallback. Exclude only the mapped material and system geometry from matching. Check legibility, focus, actions and outcomes everywhere. Include [gesture cancellation, control locations and hit tests](platform-interactions.md#prove-the-mapping) in the checklist where applicable. Compare each host with its mapped input behaviour. A native gesture cannot excuse a missing visible control. Treat other differences as gaps unless accepted by the user.
 
 ## Name the reference and the accepted differences
 

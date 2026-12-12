@@ -400,7 +400,7 @@ One set of web controls, used by every screen. Port this first. The class prefix
 
 | Element | Specification |
 | --- | --- |
-| Control height | `--gc-control` is 32px with a pointer and 40px at `max-width: 767px` or `pointer: coarse`. Large controls are 40px, or 44px on touch. Native touch minimums: 44pt on iOS, 48dp on Android |
+| Painted control height | `--gc-control` is 32px with a pointer and 40px at `max-width: 767px` or `pointer: coarse`. Large controls are 40px, or 44px on touch. Reserve separate [touch bounds](#interaction-defaults) even for compact controls. |
 | `.gc-btn` | Variants: ghost (transparent), outline, solid and accent. Radius `--gt-radius-xs`, text `xs` at medium weight, horizontal padding `--gt-space-s`, 16px icons. A leading icon gets `--gt-space-xs` padding. `.gc-btn-icon` is square. `.gc-btn-lg` uses radius `s` and text `s` |
 | Primary emphasis | The current destination, the current view tab and the main action of a group are white on black (neutral-10). Other buttons are outlined or have no surface |
 | `.gc-segmented` view tabs | A 3px-padded track on neutral-4 with radius `xs + 3px`. The active segment is a neutral-10 pill at radius `xs`. Counts use `tabular-nums` |
@@ -499,3 +499,17 @@ The layout depends on **platform and width** together, not width alone. During d
 - **Browser previews:** drive a production web build with agent-browser. Assert each state before capturing it, at 2x scale, in light mode, with reduced motion: web at 1440×900, Android at 1180×820, iOS at 390×844. Check dark mode on screen too; token values alone don't prove it.
 - **Component tests** include ui-sdk's agent test (`createAgent`). It fails if any control lacks an accessible name, and drives the UI the way an agent would.
 - **Drift:** map symptoms to first checks. For example, "a popup has a different font: inspect the portal container's variable scope", and "layout changes when adding borders: use composed box shadows with native border width zero".
+
+## Interaction defaults
+
+Map the visible exit, destination, cancellation state and focus return for every page and size. Use leading and trailing positions so directional controls mirror. Prefer the project page map over example coordinates.
+
+| Host | Gesture owner | Common locations | Touch area per control |
+| --- | --- | --- | --- |
+| iOS | Native leading-edge Back on pushed screens. Keep sheet dismissal separate. | Back or Cancel leading, Save or Done trailing. Native tabs or sidebar. | 44 × 44 pt minimum |
+| Android | System Back on both side edges. Preserve predictive cancellation. | Up leading, actions and overflow trailing. Bottom destinations become a leading rail with room. | 48 × 48 dp minimum |
+| Web | Browser owns edge history. Preserve Back and Forward. | Parent link leading, actions and overflow trailing. Match Android navigation at the same size. | 44 × 44 CSS px on touch as a project minimum, prefer 48 × 48 for Android parity |
+
+Keep drawer openers and alternatives to swipe actions visible or reachable by menu. Keep custom drags clear of system edges. Test cancelled and completed gestures. Cancellation keeps the draft, focus and selection. Completion acts once. Check direct links separately from in-app history.
+
+Measure the full clickable box independently of the artwork. Reserve non-overlapping space clear of system bars, keyboard and hinges. Test near each boundary and between neighbours with enlarged type. Check that a row action never activates the row as well.

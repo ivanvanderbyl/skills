@@ -15,4 +15,5 @@ Rules for interface components. Each rule set is a reference file with its rules
 - Keep each value as the formula on its custom property. The formulas follow the control's font size and line height; a pixel number copied from one size is wrong at the next.
 - Map the selectors to the project's markup and existing component. Keep the custom-property names, so the reference still describes the code.
 - Confirm the result with the measurements in the reference's "Check the result" section. A screenshot does not show a 4px inset.
+- Keep the measured pill or icon geometry inside a separate interactive area. Reserve at least 44 × 44 pt on iOS, 48 × 48 dp on Android and 44 × 44 CSS px on touch-capable web. Prefer 48 × 48 CSS px for shared Android layouts. Preserve native control spacing. Check the actual hit bounds of Attach, Send, Stop and removal controls in both composer layouts. Tap near each edge and between neighbours to catch overlap, clipping and keyboard obstruction.
 - Report each check as measured or not measured.
