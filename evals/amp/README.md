@@ -2,23 +2,25 @@
 
 Compare the guidance before the platform rewrite (`3525d47`) with the checked-out commit. Both receive the same current Reflex helper, four local skills, fixture files and prompt. The field log stays out. Each of the six cases runs once per model and instruction set in a new Git project and private thread. Treat this as a screen. Repeat ambiguous pairs before drawing conclusions.
 
-Use a clean full clone, Git, Python 3.12+ and Playwright with Chromium. Run from the repository root. For an existing browser set `CHROMIUM` to its executable.
+Use a clean full clone with Git, tar and Node.js 24 or newer. Start at the repository root. The pinned e2e web engine needs Chromium and can download it on first use.
 
 ```sh
-python3 -m pip install playwright
-python3 -m playwright install chromium
-python3 -B evals/amp/run.py --check
+cd evals/amp
+npm ci
+npm run check
 ```
 
-The offline check constructs all 24 projects, checks fixture equality and exercises the browser probes against broken and repaired controls. It makes no model calls.
+The check type-checks the TypeScript suite and constructs 24 clean projects. It checks fixture equality and runs the [e2e journeys](checks.e2e.ts) against broken and repaired controls. Expect three assertion failures on the seeded defects and three passes after repair. It makes no model calls.
+
+To inspect the repaired controls directly, run `AMP_FIXTURES=control npm exec -- e2e run checks.e2e.ts` from this directory. Open the named screenshots in the e2e results. For product work use [one shared TypeScript journey](../../skills/reflex-pattern/references/visual-journeys.md) across the selected hosts. The isolated HTML cases here measure agent output on web only.
 
 ## Live comparison
 
-Use a disposable environment without unrelated projects, global skills or credentials. Separate working directories isolate Git changes only. The worker can access other files allowed by its environment. Sign in to Amp and choose exact Astra and Sol IDs and a common supported effort from [Amp's selector](https://ampcode.com/docs/model-selector). Set ASTRA and SOL to those IDs. Live execution consumes allowance or credits.
+Continue from `evals/amp`. Use a disposable environment without unrelated projects, global skills or credentials. Separate working directories isolate Git changes only. The worker can access other files allowed by its environment. Sign in to Amp and choose exact Astra and Sol IDs and a common supported effort from [Amp's selector](https://ampcode.com/docs/model-selector). Set ASTRA and SOL to those IDs. Live execution consumes allowance or credits.
 
 ```sh
 amp models
-python3 -B evals/amp/run.py --live "$(mktemp -d)/results" --astra "$ASTRA" --sol "$SOL" --effort medium
+npm run live -- --output "$(mktemp -d)/results" --astra "$ASTRA" --sol "$SOL" --effort medium
 ```
 
 Use identical tool access throughout. Each numbered directory contains a checkout, source inventory, command, stream, errors, status, tracked diff, timing and applicable browser results. Inspect untracked files in the checkout too. Verify resolved skill paths, model and effort against the logs. Discard contaminated pairs. A CLI error stops the run. Use a fresh directory for a repeat. Keep logs private.
