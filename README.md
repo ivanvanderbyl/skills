@@ -64,7 +64,11 @@ $reflex-pattern continue this project
 $reflex-pattern add a web target on the same core
 ```
 
-Each run starts from the project's `.reflex/` directory. The bundled `scripts/reflex_state.py` reports the phase and the next step, records each executed check per target with its evidence, marks a result stale when its sources change, and keeps decisions with IDs. A later run therefore continues from the files, with no chat history. The Swift web route uses JavaScriptKit’s experimental BridgeJS.
+In Amp, use [one coordinator and separate implementation threads](skills/reflex-pattern/references/amp-threads.md). The coordinator integrates the work and records independent evidence from the reviewed revision. Mark UI work with `item --ui` or `item --motion`. See [comparison receipts and existing projects](skills/reflex-pattern/references/evidence-and-resumption.md#receipts).
+
+Use [one shared TypeScript e2e journey](skills/reflex-pattern/references/visual-journeys.md) and compare browser and native screenshots at the same named checkpoints.
+
+Each run starts from the project's `.reflex/` directory. The [project state helper](skills/reflex-pattern/references/evidence-and-resumption.md) reports the phase and the next step, records each executed check per target with its evidence, marks a result stale when its sources change, and keeps decisions with IDs. A later run therefore continues from the files, with no chat history. The Swift web route uses JavaScriptKit’s experimental BridgeJS.
 
 Its design guideline for navigation is the Duo pattern's rule applied to every target: the core owns one window over an ordered path of panes, and each host sets how many panes fit from its width. The iPhone rule is checked against the reference clips; the Android and web mapping is taken from vendor documentation and has not been run on a device.
 
@@ -136,3 +140,5 @@ Watches use existing read-only production access and record coverage separately 
 ## Repository layout
 
 Each skill lives in `skills/<name>/` with a `SKILL.md` entrypoint and its supporting references. Service identifiers, credentials, customer data, watch state and reports belong outside this repository.
+
+See the [paired Amp evaluation](evals/amp/README.md) for the six Astra and Sol scenarios and offline checks.

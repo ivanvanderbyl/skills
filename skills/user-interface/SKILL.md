@@ -9,6 +9,10 @@ Start with the selected platforms and the page hierarchy. For Reflex projects re
 
 Match web and Android styling at equivalent sizes. Use native Liquid Glass for eligible iOS navigation, toolbar and floating controls with system fallbacks. List the affected controls before building. Only their material and system geometry are excluded from visual matching. Preserve content, actions, focus, contrast and accessible names.
 
+Map edge ownership, cancellation, control locations and touch bounds with the [interaction defaults](references/graphical-design-guide.md#interaction-defaults). Include them in the handoff and verify them on each selected host.
+
+For Reflex work, specify named visual checkpoints in the handoff. Run one shared TypeScript e2e journey across the selected hosts. Require a browser screenshot whenever web is selected and compare matching native captures before signing off.
+
 ## Resources
 
 - [references/graphical-design-guide.md](references/graphical-design-guide.md): the full design guide. Read all of it before you build a shell or port the design. It holds the placement tables, example trees, token values and control specs.

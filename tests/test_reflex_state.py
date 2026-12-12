@@ -88,6 +88,120 @@ class Receipts(unittest.TestCase):
         self.assertEqual(code, 0, result)
         return result
 
+    def review_setup(self):
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(self.root), *args], text=True).strip()
+        git("init", "-q")
+        git("add", "app.txt", ".reflex/product.md")
+        git("-c", "user.name=Fixture", "-c", "user.email=test@example.org", "commit", "-qm", "review revision")
+        self.capture = self.root / ".reflex/evidence/capture.png"
+        self.capture.parent.mkdir(exist_ok=True)
+        return ("--revision", git("rev-parse", "HEAD"), "--implementer", "build", "--reviewer", "review")
+
+    def test_ui_needs_independent_evidence_and_current_inventory(self):
+        review = self.review_setup()
+        self.call("item", "--id", "F-001", "--ui", "--behaviour", "Title")
+        self.capture.write_bytes(b"capture")
+        args = ("receipt", "--item", "F-001", "--command", "run", "--executed", "1", "--result", "passed")
+        self.call(*args, "--check", "web:journey", "--behaviour", "B-001")
+        def row():
+            return self.call("next")["matrix"][0]
+        self.assertEqual(row()["state"], "active")
+        self.assertEqual(row()["checks"], {"web:visual": "not-run"})
+        check = (*args, "--check", "web:visual")
+        evidence = ("--evidence", ".reflex/evidence/capture.png")
+        before = self.ledger.read_bytes()
+        for flags in (review, evidence, (*review, *evidence, "--reviewer", " BUILD "),
+                      (*review, *evidence, "--revision", "old"), (*review, *evidence, "--skipped", "1"),
+                      (*review, "--evidence", "https://")):
+            self.assertEqual(run(self.root, *check, *flags)[0], 2)
+            self.assertEqual(self.ledger.read_bytes(), before)
+        self.source.write_text("uncommitted")
+        self.assertEqual(run(self.root, *check, *review, *evidence)[0], 2)
+        self.source.write_text("before\n")
+        self.call(*check, *review, *evidence)
+        self.assertEqual(row()["state"], "verified")
+        self.call("compact-evidence")
+        self.assertTrue(self.capture.exists())
+        self.call("item", "--id", "F-001", "--behaviour", "Retry")
+        self.call(*args, "--check", "web:journey", "--behaviour", "B-002")
+        self.assertEqual(row()["checks"]["web:visual"], "stale")
+        self.assertEqual([c["state"] for c in row()["apps"]["web"]], ["present", "present"])
+        self.call(*check, *review, *evidence)
+        self.assertEqual(row()["state"], "verified")
+        self.capture.unlink()
+        self.assertEqual(row()["checks"]["web:visual"], "stale")
+
+    def test_old_comparison_and_missing_identifier_never_clear_ui(self):
+        review = self.review_setup()
+        self.call("item", "--id", "F-001", "--ui-id", "missing.title")
+        for kind in ("journey", "visual"):
+            self.call("receipt", "--item", "F-001", "--check", "web:" + kind, "--command", "check",
+                      "--result", "passed", "--executed", "1", "--evidence", "https://example.org/screen", *review)
+        view = self.call("next")
+        self.assertEqual(view["matrix"][0]["state"], "active")
+        self.assertEqual(view["attention"][0]["state"], "identifier-missing")
+        ledger = json.loads(self.ledger.read_text())
+        del ledger["items"][0]["receipts"][-1]["reviewer"]
+        self.ledger.write_text(json.dumps(ledger))
+        self.assertEqual(self.call("next")["matrix"][0]["checks"]["web:visual"], "stale")
+
+    def test_visual_reviews_must_cover_one_revision(self):
+        review = self.review_setup()
+        self.call("target", "--name", "ios", "--inputs", "app.txt")
+        self.call("item", "--id", "F-001", "--ui")
+        args = ("receipt", "--item", "F-001", "--result", "passed", "--command", "check", "--executed", "1",
+                "--evidence", "https://example.org/review")
+        self.call(*args, "--check", "ios:visual", *review)
+        subprocess.check_call(["git", "-C", str(self.root), "-c", "user.name=Fixture",
+                               "-c", "user.email=test@example.org", "commit", "-qm", "new build", "--allow-empty"])
+        sha = subprocess.check_output(["git", "-C", str(self.root), "rev-parse", "HEAD"], text=True).strip()
+        self.call(*args, "--check", "web:visual", *review, "--revision", sha)
+        self.assertEqual(self.call("next")["matrix"][0]["checks"]["ios:visual"], "stale")
+        self.call(*args, "--check", "ios:visual", *review, "--revision", sha)
+        self.assertEqual(self.call("next")["matrix"][0]["checks"]["ios:visual"], "passed")
+
+    def test_motion_and_visual_follow_selected_hosts_and_review_spec(self):
+        review = self.review_setup()
+        self.call("item", "--id", "F-001", "--motion", "--review-spec", ".reflex/product.md")
+        self.call("target", "--name", "ios", "--inputs", "app.txt")
+        for kind in ("motion", "visual"):
+            self.call("receipt", "--item", "F-001", "--check", "web:" + kind, "--command", "inspect",
+                      "--executed", "1", "--result", "passed", "--evidence", "https://example.org/report", *review)
+        checks = self.call("next")["matrix"][0]["checks"]
+        for kind in ("motion", "visual"):
+            self.assertEqual(checks["web:" + kind], "passed")
+            self.assertEqual(checks["ios:" + kind], "not-run")
+        (self.root / ".reflex/product.md").write_text("new fixture")
+        checks = self.call("next")["matrix"][0]["checks"]
+        self.assertEqual(checks["web:motion"], "stale")
+        self.assertEqual(checks["web:visual"], "stale")
+
+    def test_scoped_user_exceptions_and_revocation(self):
+        self.call("item", "--id", "F-001", "--ui", "--behaviour", "Retry")
+        case = ("receipt", "--item", "F-001", "--check", "web:journey", "--result", "different",
+                "--behaviour", "B-001", "--decision")
+        waive = ("waive", "--item", "F-001", "--check", "web:visual", "--decision")
+        def decide(scope, authority="user", *extra):
+            return self.call("decide", "--title", "Decision", "--reason", "test", "--decision", "exception",
+                             "--scope", scope, "--authority", authority, "--authority-ref", "fixture", *extra)["id"]
+        scope = "F-001 web:journey B-001"
+        for invalid in (decide(scope, "experiment"), decide("F-002 web:journey B-001")):
+            self.assertEqual(run(self.root, *case, invalid)[0], 2)
+        original = decide(scope, "assumption")
+        confirmation = decide(scope, "user", "--confirms", original)
+        self.call(*case, original)
+        self.assertEqual(run(self.root, *waive, confirmation)[0], 2)
+        waived = decide("F-001 web:visual")
+        self.call(*waive, waived)
+        self.assertEqual(self.call("next")["matrix"][0]["state"], "verified")
+        decide(scope, "user", "--supersedes", confirmation)
+        decide("F-001 web:visual", "user", "--supersedes", waived)
+        row = self.call("next")["matrix"][0]
+        self.assertEqual(row["state"], "active")
+        self.assertEqual(row["apps"]["web"][0]["state"], "stale")
+        self.assertEqual(row["checks"]["web:visual"], "not-run")
+
     def test_setup_starts_with_platform_core_and_page_choices(self):
         product = self.root / ".reflex/product.md"
         template = product.read_text()
@@ -98,13 +212,15 @@ class Receipts(unittest.TestCase):
         self.assertEqual(product.read_text(), "Existing project")
 
     def test_defer_and_restore_host_preserves_ledger_and_reopens_only_its_passes(self):
+        review = (*self.review_setup(), "--evidence", "https://example.org/ios")
         ios = ("target", "--name", "ios", "--inputs", "app.txt")
         self.call(*ios)
         self.call("item", "--id", "F-001", "--behaviour", "Title is visible", "--require", "ios:visual")
         receipt = ("receipt", "--item", "F-001", "--command", "run checks", "--executed", "1")
         for name in ("ios", "web"):
             self.call(*receipt, "--check", name + ":journey", "--behaviour", "B-001", "--result", "present")
-        self.call(*receipt, "--check", "ios:visual", "--result", "passed")
+        self.call(*receipt, "--check", "web:visual", "--result", "passed", *review[:-1], "https://example.org/web")
+        self.call(*receipt, "--check", "ios:visual", "--result", "passed", *review)
         self.assertEqual(self.call("next")["matrix"][0]["state"], "verified")
         before = self.ledger.read_bytes()
         decision = self.call("decide", "--title", "Defer iOS", "--decision", "Web first", "--reason", "Scope",
@@ -114,7 +230,7 @@ class Receipts(unittest.TestCase):
         self.assertEqual(set(view["targets"]), {"web"})
         self.assertEqual(view["deferred_targets"]["ios"], {"inputs": ["app.txt"], "decision": decision["id"]})
         self.assertEqual(set(view["matrix"][0]["apps"]), {"web"})
-        self.assertEqual(view["matrix"][0]["checks"], {})
+        self.assertEqual(view["matrix"][0]["checks"], {"web:visual": "passed"})
         self.assertEqual(view["matrix"][0]["state"], "verified")
         self.assertEqual(before, self.ledger.read_bytes())
         self.call(*ios)
@@ -125,7 +241,7 @@ class Receipts(unittest.TestCase):
         self.assertEqual(row["checks"]["ios:visual"], "stale")
         self.assertEqual(row["apps"]["web"][0]["state"], "present")
         self.call(*receipt, "--check", "ios:journey", "--behaviour", "B-001", "--result", "present")
-        self.call(*receipt, "--check", "ios:visual", "--result", "passed")
+        self.call(*receipt, "--check", "ios:visual", "--result", "passed", *review)
         self.call(*ios)
         self.assertEqual(self.call("next")["matrix"][0]["state"], "verified")
 
@@ -286,6 +402,7 @@ class Receipts(unittest.TestCase):
                          ["stale", "stale"])
 
     def test_compact_evidence_preserves_states_and_only_deletes_eligible_files(self):
+        review = self.review_setup()
         evidence = self.root / ".reflex/evidence"
         evidence.mkdir(exist_ok=True)
         cases = {
@@ -306,7 +423,7 @@ class Receipts(unittest.TestCase):
                 (evidence / name).write_text("original\n")
                 paths[kind] = (evidence / name).relative_to(self.root).as_posix()
             self.call("receipt", "--item", "F-001", "--check", "web:" + kind, "--result", result,
-                      "--command", "run checks", "--executed", "1", "--note", "details", "--evidence", paths[kind])
+                      "--command", "run checks", "--executed", "1", "--note", "details", "--evidence", paths[kind], *review)
         (evidence / "missing.txt").unlink()
         (evidence / "changed.txt").write_text("different\n")
         orphan = evidence / "incoming" / "orphan.txt"

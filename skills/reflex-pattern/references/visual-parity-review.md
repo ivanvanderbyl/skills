@@ -2,7 +2,9 @@
 
 Read this reference before you accept a host's UI change, review a pull request that changes any target's screens, or report a work item as done. Shared state, a shared journey and a green build do not show that the screens match. A target can pass every check and still lack a control, a column, a nesting level or a state that the reference has.
 
-Compare every selected host to the [page map](platforms-and-pages.md) first. Match web and Android styling at equivalent sizes. For listed iOS controls, verify native Liquid Glass or its system fallback. Exclude only the mapped material and system geometry from matching. Check legibility, focus, actions and outcomes everywhere. Treat other differences as gaps unless accepted by the user.
+Compare every selected host to the [page map](platforms-and-pages.md) first. Match web and Android styling at equivalent sizes. For listed iOS controls, verify native Liquid Glass or its system fallback. Exclude only the mapped material and system geometry from matching. Check legibility, focus, actions and outcomes everywhere. Include [gesture cancellation, control locations and hit tests](platform-interactions.md#prove-the-mapping) in the checklist where applicable. Compare each host with its mapped input behaviour. A native gesture cannot excuse a missing visible control. Treat other differences as gaps unless accepted by the user.
+
+Use the [TypeScript e2e comparison](visual-journeys.md) for every UI flow. Require the same e2e test ID, fixture, profile and ordered checkpoint captures. Include the browser column whenever web is selected. Missing captures leave visual review open.
 
 ## Name the reference and the accepted differences
 
@@ -24,7 +26,7 @@ Add each line that a person can see or do as a behaviour on the item (`item --be
 
 ## Coordinate independent platform reviews
 
-Before assigning implementation, put the review checklist in the active Reflex run record. Use one row per observable expectation and one result column per required platform, including the reference. Name the item, fixture, starting state, input and expected result. Give every implementation and review thread the same checklist, page map, default exclusions and accepted differences. Require `<host>:visual` on the item for each selected host and `<host>:motion` for changed transitions. When the user changes the design, update the checklist, notify all affected threads and reopen the affected checks.
+Before assigning implementation, put the review checklist in the active Reflex run record. Use one row per observable expectation and one result column per required platform, including the reference. Name the item, fixture, starting state, input and expected result. Give every implementation and review thread the same checklist, page map, default exclusions and accepted differences. Use `item --ui` for visual checks across selected hosts or `item --motion` for both visual and motion checks. Pin the reference, fixture and expectations with `--review-spec` as described in [receipts](evidence-and-resumption.md#receipts). Follow [Amp implementation threads](amp-threads.md) when coordinating in Amp. When the user changes the design, update the checklist, notify all affected threads and reopen the affected checks.
 
 Cover these four questions for each platform. Replace each example with the feature's actual acceptance check; if a category does not apply, say why.
 
@@ -46,7 +48,7 @@ For each cell keep only the latest result, reviewed revision and a receipt or ev
 3. Compare the design tokens: colour roles, type steps, spacing, radii, and the current, selected and disabled treatments. For app-drawn controls a value outside the token source is a gap. For mapped system controls check the specified native treatment and fallback.
 4. Use `<target>:journey` with `--behaviour` for individual behaviour results. Use item-level `<target>:visual` and `<target>:motion` receipts for executed comparisons, with `passed`, `failed` or `blocked` and a link to the relevant evidence. Keep raw test output out of the checklist.
 
-Source reading can find a gap. It cannot close one. Close a gap with a capture of the state that showed it.
+Each passing comparison needs distinct reviewer and implementer IDs, the full reviewed SHA and evidence. Source reading can find a gap. It cannot close one. Close a gap with a capture of the state that showed it.
 
 ## Report gaps
 

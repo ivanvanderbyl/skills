@@ -52,7 +52,7 @@ One small Swift core with one feature measured about 4.0 MB in release with `was
 
 ## Shared journeys
 
-Share the web journey files with any selected native apps. The `web()` engine from `@e2e-dev/web` sits in the same `targets` array as the mobile targets. Observed with `e2e` 0.22.0 and `@e2e-dev/web` 0.15.4 in headless Chromium against a served production build, through a viewport change from 390 to 900 CSS px and back; check the installed `e2e guide setup` for other versions.
+Use [the shared TypeScript e2e test](visual-journeys.md). Capture the real browser viewport with `app.screenshot` after each checkpoint assertion, including on success. Share the web journey files with any selected native apps. The `web()` engine from `@e2e-dev/web` sits in the same `targets` array as the mobile targets. Observed with `e2e` 0.22.0 and `@e2e-dev/web` 0.15.4 in headless Chromium against a served production build, through a viewport change from 390 to 900 CSS px and back; check the installed `e2e guide setup` for other versions.
 
 - Install the web engine at the version `e2e` pins for its siblings, in `node_modules/e2e/dist/cli/init/sibling-versions.json`. A newer engine can declare a peer range the installed `e2e` does not meet.
 - Every test file is collected for every target. Scope mobile-only tests with `platforms: ['ios', 'android']` before the first web run.
