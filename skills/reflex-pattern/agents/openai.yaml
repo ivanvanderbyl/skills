@@ -1,4 +1,4 @@
 interface:
   display_name: "Reflex Pattern"
-  short_description: "Build Swift/Android/web apps on one typed shared core"
-  default_prompt: "Use $reflex-pattern to build or continue a Swift/Android app on a shared Swift core, with an optional web target, starting from the project's .reflex state and recording each check and decision."
+  short_description: "Build web, iOS and Android apps on one Rust or Swift core"
+  default_prompt: "Use $reflex-pattern to select platforms, choose Crux-inspired Rust or Foundation-free Swift with Wasm for web, and map each page across sizes before building."

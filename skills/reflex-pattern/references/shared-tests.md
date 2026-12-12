@@ -1,14 +1,15 @@
 # Shared tests
 
-Use one set of behaviour expectations across platform hosts. A shared Swift implementation still needs tests of both its direct host and SwiftJava-generated Android API; type mapping, ownership and lifecycle differ.
+Use one set of behaviour expectations across all selected hosts. Exercise the real bindings for the [chosen core](core-and-contract.md) on each. Use SwiftJava checks only for a Swift core with Android selected.
 
 ## Choose the test layer
 
-Use e2e mobile (`e2e` with `@e2e-dev/mobile`) for shared iOS/Android product journeys. Keep one suite with both native targets and common fixture semantics. Use each platform's native unit-test solution for fast, focused checks. Do not drive a device for every reducer branch or port unit tests into TypeScript merely to share a runner.
+Keep one suite with common fixture semantics. Select `@e2e-dev/mobile` for iOS and Android and [the web engine](web-target.md#shared-journeys) for browser journeys. Run only the selected targets. Keep focused tests with each module.
 
 | Scope | Recommended runner | Evidence |
 | --- | --- | --- |
-| Shared user journeys | e2e mobile, with iOS and Android targets | The same observable product expectations pass through both native apps |
+| Shared user journeys | e2e with the selected hosts | The same product expectations pass on each host |
+| Rust core and bindings | `cargo test`, then native or Wasm binding tests | Typed events, view state, effect round trips and error mapping |
 | Portable Swift decisions and Apple-specific units | Swift Testing for new suitable suites; XCTest where the existing suite or platform tooling requires it | Fast validation, state transition, mapping and cancellation-policy checks without a device when possible |
 | Kotlin-specific units | JUnit compatible with the pinned Android toolchain; `kotlinx-coroutines-test` for coroutine logic | Fast host-JVM adapter/policy checks using controlled dependencies and scheduling |
 | SwiftJava, real stores, platform UI or OS lifecycle | Native Apple tests or Android instrumentation tests, such as AndroidJUnitRunner and native UI test APIs | Real JNI execution, native transaction/migration, input or lifecycle behaviour that host-only units cannot establish |
@@ -47,7 +48,7 @@ Before briefing hosts on a persisted feature, write through the real service aga
 
 ## Native repositories and sync
 
-Define semantic repository cases once and execute them through both real adapters: committed reads, failed writes, transaction rollback, expected-revision conflicts, observations and account isolation. An in-memory fake earns core/effect tests; it does not establish SwiftData or Room transaction, migration or durability behaviour.
+Define semantic repository cases once and execute them through each selected real adapter: committed reads, failed writes, transaction rollback, expected-revision conflicts, observations and account isolation. An in-memory fake earns core/effect tests; it does not establish SwiftData or Room transaction, migration or durability behaviour.
 
 Test SwiftData upgrades from representative released store versions and Room upgrades with retained exported schemas and the supported migration helper. Check actual values, relationships, pending commands, tombstones and checkpoints, not only successful container/database creation. Use synthetic fixture data. Use on-disk/process-restart checks for durability claims rather than substituting an in-memory database.
 
@@ -75,7 +76,7 @@ Choose the guard to cover the transports the core can actually use. State any un
 
 ## Shared e2e mobile journeys
 
-Use [e2e mobile](https://e2e.com/docs/mobile) for the shared product suite, with explicit iOS and Android targets in one config. Install pinned compatible `e2e` and `@e2e-dev/mobile` packages using the project's package manager. Check the installed `e2e guide setup` and `e2e guide writing-tests` before relying on a remembered API. Keep native units and instrumentation in their native runners; the shared suite complements them.
+Use [e2e mobile](https://e2e.com/docs/mobile) for the shared product suite, with the selected mobile targets in one config. Install pinned compatible `e2e` and `@e2e-dev/mobile` packages using the project's package manager. Check the installed `e2e guide setup` and `e2e guide writing-tests` before relying on a remembered API. Keep native units and instrumentation in their native runners; the shared suite complements them.
 
 An illustrative config is:
 
@@ -142,10 +143,10 @@ Write results into the project's [evidence and continuation record](evidence-and
 
 Put every tool a check needs, including host-side tools for hosted devices such as `zip` and `adb`, in the project's setup script, and treat a coordinator's rerun on a fresh machine as the test of that script.
 
-Build each app before its device job. Require the shared test selection to execute on both targets and report their results separately. Fail missing targets, unbuilt artifacts and unexpected skips. Keep behavior failures separate from runner/device setup failures without turning either into a pass.
+Build each app before its device job. Require the shared test selection to execute on every selected host and report results separately. Fail missing targets, unbuilt artifacts and unexpected skips. Keep behavior failures separate from runner/device setup failures without turning either into a pass.
 
-Run fast native unit jobs before expensive device jobs. Keep Swift unit, Kotlin host-unit, native integration and shared e2e results distinct. A useful monorepo pipeline builds the SwiftJava bindings once for the required ABI matrix, then supplies matching artifacts to Android consumers and the shared mobile jobs. Scope jobs by changed modules while retaining both platform gates for changes to the core, façade or shared journey contract.
+Run fast native unit jobs before expensive device jobs. Keep core unit, Kotlin host-unit, native integration and shared e2e results distinct. A Swift/Android monorepo pipeline can build the SwiftJava bindings once for the required ABI matrix, then supply matching artifacts to Android consumers and the shared mobile jobs. Scope jobs by changed modules while retaining every affected platform gate for changes to the core, façade or shared journey contract.
 
 Archive enough state, logs, screenshots and video to diagnose failures. Verify fresh install and an independent package consumer. Report which OS/ABI/device and availability branches ran; do not infer coverage of older supported systems from a latest-OS run.
 
-Keep SwiftJava generation/native API checks, serialized-format compatibility where applicable, core journeys, native repository/migration tests and mobile journeys as separate gates. Add restart/offline/reconnect coverage where promised. Preserve the distinction between a proposed validation plan, a selected test, an emulator result, a physical-device result and an executed remote CI job.
+Keep binding generation and API checks, serialized-format compatibility where applicable, core journeys, native repository/migration tests and mobile journeys as separate gates. Add restart/offline/reconnect coverage where promised. Preserve the distinction between a proposed validation plan, a selected test, an emulator result, a physical-device result and an executed remote CI job.

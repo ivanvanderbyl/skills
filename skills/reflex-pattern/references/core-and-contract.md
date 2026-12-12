@@ -1,6 +1,16 @@
 # Core, effects and introspection
 
-Put domain decisions, application transitions and reusable policy in the Swift core. Keep native views, managed persistence objects and OS integration in adapters. A headless host and each native UI use the same production owner.
+Put domain decisions, application transitions and reusable policy in the selected Rust or Swift core. Keep native views, managed persistence objects and OS integration in adapters. A headless host and every selected shell use the same production owner. Pin the compiler and bindings, and test the same event, effect, result and resulting view through each real boundary.
+
+## Rust core
+
+Borrow the [Crux core and shell split](https://redbadger.github.io/crux/) with or without the framework. Keep the model private to a shared crate. Define typed events, an update function, view projections and effect requests. For example, a Rename event validates the title and emits a store request. The shell performs it and returns a correlated success or error. Only the core decides when to display Saved.
+
+Expose the same event and result types through typed Swift and Kotlin bindings to the native library and a Wasm adapter for the web shell. Generate or exhaustively map each boundary. Keep Rust ownership, buffer lifetime and callback cleanup explicit in the binding layer. Exercise enum payloads, failures and late completions through each selected binding. Run core tests with `cargo test`. The SwiftJava and BridgeJS instructions apply only to the Swift route.
+
+## Swift core
+
+Use standard-library values. Exclude Foundation and its submodules from the shared target, public contracts and transitive dependencies, including conditional imports. Supply clocks, identifiers, formatting, serialisation and networking through adapters. For instance, pass a timestamp in declared units and a stable identifier as a value. Keep Date, UUID, URLSession and JSONEncoder in host code. Check the core's module dependencies and linked artefacts as well as source imports. Build the selected native targets and the [Wasm module](web-target.md) when web is selected. Report existing violations and migrate behind adapters without breaking consumers.
 
 ## Define state ownership
 
@@ -17,9 +27,9 @@ Choose one writer/coordinator for each operation. Repository observation, an API
 
 Trace imports and transitive dependencies before moving files. A type that carries a SwiftUI factory, SwiftData model, Android Context or native SDK handle is not portable because its file moved into a Core target. Separate data/runtime logic from native factories where needed.
 
-Use Swift value models and enums for domain actions, internal events and effects. Expose a narrow [SwiftJava API](typed-contracts.md) over that owner. Reuse suitable portable types and add bridge-specific types only where export support or public compatibility requires them. Keep native database entities and third-party API models in their adapters rather than adding platform fields to every domain model.
+Use value models and enums for domain actions, internal events and effects. For Swift on Android expose a narrow [SwiftJava API](typed-contracts.md) over that owner. Reuse suitable portable types and add bridge-specific types only where export support or public compatibility requires them. Keep native database entities and third-party API models in their adapters rather than adding platform fields to every domain model.
 
-Serialize state transitions through a declared actor/executor or reducer owner. Do not hold that owner blocked while a native repository, UI thread or network callback must return work to it. Use a SwiftJava-generated protocol interface for a Kotlin port when its requirements are supported. Use typed asynchronous effect requests and result events when a direct protocol implementation is unsuitable.
+Serialize state transitions through a declared actor/executor or reducer owner. Do not hold that owner blocked while a native repository, UI thread or network callback must return work to it. For Swift on Android use a SwiftJava-generated protocol interface for a Kotlin port when its requirements are supported. Use typed asynchronous effect requests and result events when a direct protocol implementation is unsuitable.
 
 For each effect define its request ID, account/session generation, cancellation owner and result type. Match a result to the initiating operation before applying it. Preserve partial results, retries and user-visible errors according to the feature contract. Keep independent effects concurrent when useful; coordinate refresh, sync and transactions where they share a resource.
 
@@ -41,10 +51,10 @@ The inspection layer decodes an envelope, maps to a typed action, dispatches and
 
 Define session creation, inspection, dispatch and closure. Keep deterministic fixtures, clocks and scheduled service delivery outside discoverable user actions. Test IDs and scheduling controls must not become production mutation backdoors.
 
-NDJSON is useful for a persistent subprocess host. Flush each reply before waiting for the next request, correlate concurrent requests and keep logging off stdout. Map the inspection projection to the typed owner. Keep Android production calls on SwiftJava-generated methods independently of this projection. Prefer local calls or subprocesses when no network listener is needed. Compile a network inspection service out of release artifacts.
+NDJSON is useful for a persistent subprocess host. Flush each reply before waiting for the next request, correlate concurrent requests and keep logging off stdout. Map the inspection projection to the typed owner. Keep production calls on the selected core’s typed bindings independently of this projection. Prefer local calls or subprocesses when no network listener is needed. Compile a network inspection service out of release artifacts.
 
 ## Compatibility
 
 Preserve existing Swift products, imports, initializers, resources and minimum OS versions unless the requested migration changes them. Re-exports or wrappers can preserve source compatibility when public types move modules; they do not establish binary ABI compatibility. Build independent source consumers and verify binary clients separately when distributing frameworks.
 
-Keep Android API and packaging compatibility distinct from the Swift domain API. Verify public Kotlin façades and their transitive dependencies from a published AAR/POM consumer, not only a project dependency or internal test target.
+Keep Android API and packaging compatibility distinct from the shared domain API. Verify public Kotlin façades and their transitive dependencies from a published AAR/POM consumer, not only a project dependency or internal test target.

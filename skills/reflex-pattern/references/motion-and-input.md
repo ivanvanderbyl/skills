@@ -6,9 +6,9 @@ Read this reference when porting an existing interface or investigating flashing
 
 Inventory each visible transition before changing it. Include text reveal, insertion, replacement, loading, completion, cancellation, scrolling, keyboard appearance and focus where present. Record the trigger, affected region, start/end states, timing, easing and any approved platform difference.
 
-Replay the same fixture, chunk boundaries, chunk cadence and actions on both apps. Match logical viewport size, font scale, appearance, content and motion settings. Record platform fonts or geometry differences that prevent direct pixel comparison. Keep capture coordinates, logical layout units and display scale explicit.
+Replay the same fixture, chunk boundaries, chunk cadence and actions on each selected app. Match logical viewport size, font scale, appearance, content and motion settings. Record platform fonts or geometry differences that prevent direct pixel comparison. Keep capture coordinates, logical layout units and display scale explicit.
 
-Set acceptance criteria from the reference before tuning. Compare onset delay, duration, stagger, opacity, translation, blur, line wrapping, scroll position and settling. Use the same motion parameters where the contract requires identical effects. Declare measurement precision and tolerances explicitly. Do not silently substitute a different effect or widen tolerances after a failed comparison.
+Set acceptance criteria from the reference before tuning. Compare onset delay, duration, stagger, opacity, translation, blur, line wrapping, scroll position and settling. Evaluate mapped iOS system material against its native treatment while checking visibility and timing everywhere. Use the same motion parameters where the contract requires identical effects. Declare measurement precision and tolerances explicitly. Do not silently substitute a different effect or widen tolerances after a failed comparison.
 
 ## Capture the transition
 

@@ -206,7 +206,12 @@ PRODUCT_TEMPLATE = (
     "# Product context\n\n"
     + INCOMPLETE + ": replace each prompt with the project's facts, then delete this line -->\n\n"
     "## Product\n\nWhat the app is for and who uses it, in two or three sentences.\n\n"
-    "## Targets\n\nEach surface, whether it is required or optional, and its minimum OS or browser.\n\n"
+    "## Platforms and business core\n\nMark web, iOS and Android selected or deferred. Include minimum versions, constraints and decision IDs. "
+    "Choose Crux-inspired Rust or Foundation-free Swift, with Wasm for web. Record the bindings.\n\n"
+    "## Page maps\n\nFor each page record or link the shell, navigation, page, detail and transient hierarchy. "
+    "Map each node by selected host and supported size. Include thresholds, safe areas, input, Back, focus and resize behaviour.\n\n"
+    "## Default control styling\n\nMatch web and Android. List iOS controls using native Liquid Glass or system fallback. "
+    "Exclude only mapped material and system geometry. Preserve actions, labels and states.\n\n"
     "## Vocabulary and copy\n\nThe product's names for its things and actions. Where user-visible strings are defined and how each target reads them.\n\n"
     "## Shared identifiers and design tokens\n\nWhere accessibility identifiers, colours, type and spacing are defined, and how each target consumes them.\n\n"
     "## Accepted differences\n\nDifferences between targets that the user accepted, each with its decision ID.\n"
@@ -250,7 +255,7 @@ def command_init(repo, state_dir, args):
         created.append((state_dir / "manifest.json").relative_to(repo).as_posix())
     write_atomic(state_dir / "manifest.json", json.dumps(data, indent=2) + "\n")
     render_status(repo, state_dir, data, paths, load_state(repo, state_dir)[2])
-    return {"created": created, "preserved_existing_files": True, "skill_copy": data["skill"], "next": "Declare each target with `target`, then run `next`."}
+    return {"created": created, "preserved_existing_files": True, "skill_copy": data["skill"], "next": "Record platform selection, core and page maps in product.md. Declare the core and selected hosts with `target`, then run `next`."}
 
 
 def command_migrate(repo, state_dir, args):
@@ -363,7 +368,11 @@ def check_patterns(manifest, item, target):
 
 
 def check_digest(tree, manifest, item, target):
-    return tree.digest(check_patterns(manifest, item, target), {"acceptance": item["acceptance"], "ui_ids": item.get("ui_ids", [])})
+    extra = {"acceptance": item["acceptance"], "ui_ids": item.get("ui_ids", [])}
+    # Leave existing digests unchanged until a host returns to scope.
+    if restored := manifest["targets"][target].get("restored_at"):
+        extra["restored_at"] = restored
+    return tree.digest(check_patterns(manifest, item, target), extra)
 
 
 def app_journey(key):
@@ -531,7 +540,8 @@ def assess(repo, state_dir, manifest, paths, ledger):
             if state["state"] not in ("passed", "different") and item["state"] == "active":
                 attention.append(dict(state, item=item["id"], check=key))
         for key, decision in item.get("waived", {}).items():
-            row["checks"][key] = "waived (%s)" % decision
+            if key.partition(":")[0] in targets:
+                row["checks"][key] = "waived (%s)" % decision
         complete = [value in ("passed", "different") or value.startswith("waived") for value in row["checks"].values()]
         named = item.get("behaviours", [])
         cell_behaviours = named or [{"id": "acceptance", "text": item["acceptance"]}]
@@ -571,7 +581,7 @@ def assess(repo, state_dir, manifest, paths, ledger):
     planned = [item for item in items if item["state"] == "planned"]
     if not [name for name in targets if name != "core"]:
         phase, reason = "setup", "No app target is declared."
-        step = "Declare the core and each app target with its source globs: " + script % "target" + " --name ios --inputs 'platforms/apple/**'"
+        step = "Record platform selection, core and page maps in product.md. Declare the core and selected hosts with their source globs, for example: " + script % "target" + " --name ios --inputs 'platforms/apple/**'"
     elif not items:
         phase, reason = "inventory", "The ledger has no work items."
         step = "Record the first observable journey as an item, then activate it: " + script % "item" + " --title <title> --acceptance <observable result> --state active"
@@ -612,6 +622,7 @@ def assess(repo, state_dir, manifest, paths, ledger):
         "matrix": matrix,
         "read": [manifest["paths"]["product"], manifest["paths"]["status"]] + ([closed[-1]["record"]] if closed else []) + [manifest["paths"]["decisions"]],
         "targets": {name: target["inputs"] for name, target in targets.items()},
+        "deferred_targets": manifest.get("deferred_targets", {}),
         "source_now": source_context(repo, state_dir),
     }
 
@@ -626,6 +637,10 @@ def render_status(repo, state_dir, manifest, paths, ledger):
     for row in view["matrix"]:
         columns += [key for key in row["checks"] if key not in columns]
     lines = ["Phase: %s. %s" % (view["phase"], view["reason"]), ""]
+    for name, record in view["deferred_targets"].items():
+        lines.append("Deferred target: %s (%s)" % (name, record["decision"]))
+    if view["deferred_targets"]:
+        lines.append("")
     if columns:
         lines += ["| Item | State | " + " | ".join(columns) + " |", "| --- | --- |" + " --- |" * len(columns)]
         for row in view["matrix"]:
@@ -676,7 +691,10 @@ def command_target(repo, state_dir, args):
     patterns = normalize_patterns(args.inputs)
     matched = len(Tree(repo, state_dir).match(patterns))
     existed = args.name in manifest["targets"]
-    manifest["targets"][args.name] = {"inputs": patterns}
+    target = manifest["targets"].setdefault(args.name, {})
+    target["inputs"] = patterns
+    if manifest.get("deferred_targets", {}).pop(args.name, None):
+        target["restored_at"] = now().isoformat()
     write_atomic(state_dir / "manifest.json", json.dumps(manifest, indent=2) + "\n")
     render_status(repo, state_dir, manifest, paths, ledger)
     return {
@@ -685,6 +703,23 @@ def command_target(repo, state_dir, args):
         "files_matched_now": matched,
         "effect": ("Changed inputs make this target's earlier passes stale." if existed else "Every live item now requires %s." % (args.name + (":unit" if args.name == "core" else ":journey"))),
     }
+
+
+def command_defer_target(repo, state_dir, args):
+    manifest, paths, ledger = load_state(repo, state_dir)
+    targets = manifest["targets"]
+    if args.name == "core" or args.name not in targets:
+        raise Refused("Only a selected app target can be deferred.")
+    if len(set(targets) - {"core"}) <= 1:
+        raise Refused("Keep at least one app selected. Add its replacement first.")
+    decision = accepted_decision(paths, args.decision, "Deferring a platform")
+    if not decision["fields"].get("Authority", "").startswith("user:"):
+        raise Refused("Deferring a platform needs a user decision. Cite the user's decision ID.")
+    record = {"inputs": targets.pop(args.name)["inputs"], "decision": args.decision}
+    manifest.setdefault("deferred_targets", {})[args.name] = record
+    write_atomic(state_dir / "manifest.json", json.dumps(manifest, indent=2) + "\n")
+    render_status(repo, state_dir, manifest, paths, ledger)
+    return {"deferred": args.name, **record}
 
 
 def command_item(repo, state_dir, args):
@@ -826,7 +861,8 @@ def command_receipt(repo, state_dir, args):
 
 def command_compact_evidence(repo, state_dir, args):
     manifest, paths, ledger = load_state(repo, state_dir)
-    patterns = [pattern for target in manifest["targets"].values() for pattern in target["inputs"]]
+    all_targets = {**manifest.get("deferred_targets", {}), **manifest["targets"]}
+    patterns = [pattern for target in all_targets.values() for pattern in target["inputs"]]
     patterns += [pattern for item in ledger["items"] for pattern in item.get("inputs", [])]
     protected = {(repo / name).resolve() for name in Tree(repo, state_dir).match(patterns)}
     protected.update(paths.values())
@@ -979,6 +1015,8 @@ def command_finish(repo, state_dir, args):
     unresolved = []
     for item in ledger["items"]:
         for receipt in item.get("receipts", []):
+            if receipt["check"].partition(":")[0] not in manifest["targets"]:
+                continue
             if receipt["run_id"] == run["id"] and receipt["result"] in ("failed", "blocked"):
                 unresolved.append(result_label(item["id"], *receipt_key(receipt)))
     if args.outcome == "complete" and unresolved:
@@ -1035,6 +1073,9 @@ def main():
     sub = add("target", command_target, "Declare a target (core, ios, android, web) and the source globs whose changes make its results stale.")
     sub.add_argument("--name", required=True)
     sub.add_argument("--inputs", required=True, nargs="+", metavar="GLOB", help="Repository-relative globs; * also matches /")
+    sub = add("defer-target", command_defer_target, "Defer a selected app with a user decision. Restore it with target.")
+    sub.add_argument("--name", required=True)
+    sub.add_argument("--decision", required=True)
     sub = add("item", command_item, "Add a work item, or update one with --id. Items are features or journeys with one acceptance result shared by every target.")
     sub.add_argument("--id", help="Existing item to update, such as F-001")
     sub.add_argument("--title")

@@ -99,6 +99,8 @@ App (app frame)
 
 ### How each posture places the same tree
 
+For Reflex, use the project’s platform selection and page maps throughout this guide. The dimensions and platform groupings below describe the example app. Keep web and Android controls visually aligned at equivalent sizes. Prefer native Liquid Glass on supported iOS shell controls with system fallbacks. Never remove a control to match platform chrome. The CSS treatment in the example only previews the iOS material in a browser.
+
 | Tree node | Web, 768px and wider | iOS or Android, 768px and wider | Any platform under 768px |
 | --- | --- | --- | --- |
 | Space (menu) | Top of the rail, a square with the space's initial and a tooltip naming it (as Slack places the workspace) | Top of the sidebar, a pill with the space's name | Top of the drawer, a pill with the space's name |
@@ -494,6 +496,6 @@ The layout depends on **platform and width** together, not width alone. During d
 ## 7. Verification
 
 - **Contrast** is checked in a real browser (Chromium), never in jsdom, which has no layout or colour.
-- **Screenshots:** drive a production build with agent-browser. Assert each state before capturing it, at 2x scale, in light mode, with reduced motion: web at 1440×900, Android at 1180×820, iOS at 390×844. Check dark mode on screen too; token values alone don't prove it.
+- **Browser previews:** drive a production web build with agent-browser. Assert each state before capturing it, at 2x scale, in light mode, with reduced motion: web at 1440×900, Android at 1180×820, iOS at 390×844. Check dark mode on screen too; token values alone don't prove it.
 - **Component tests** include ui-sdk's agent test (`createAgent`). It fails if any control lacks an accessible name, and drives the UI the way an agent would.
 - **Drift:** map symptoms to first checks. For example, "a popup has a different font: inspect the portal container's variable scope", and "layout changes when adding borders: use composed box shadows with native border width zero".

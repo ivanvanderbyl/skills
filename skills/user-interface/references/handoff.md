@@ -2,7 +2,7 @@
 
 A single message like the one below was enough for another agent to rebuild the full shell in a different stack (Go + SvelteKit) on its first pass. Copy its structure when you hand a design to another thread or agent:
 
-1. Name the target stack, and say to build in it rather than copy the source app's.
+1. Name the target stack and selected platforms. Supply the page hierarchy and placement by size, platform constraints and control exclusions. Use the project map ahead of the example app’s breakpoints. Keep web and Android styled alike and use native Glass for eligible iOS controls.
 2. Point at the full guide and say how to read it, including in parts when it is long. Ask for the whole guide to be read before work starts.
 3. Summarise every section of the guide in order, with the values the receiver needs most, so it knows what to look for.
 4. List the source files that hold the tokens, the controls and the written rules, and say whether they are in the receiver's workspace.
