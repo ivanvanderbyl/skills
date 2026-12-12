@@ -4,7 +4,7 @@ Use this reference when a Reflex app persists data, calls a remote service or sy
 
 ## Choose storage and operation semantics
 
-Default to platform repositories: SwiftData on supported Apple targets and Room on Android. Adapt both to shared Swift value contracts. Keep SwiftData imports, `@Model` classes, `ModelContext`, Room entities and DAOs outside the shared domain core. Share identity, validation, commands and merge decisions where portable. Keep local schema definitions and migrations with their store adapters. Equivalent domain behaviour does not imply identical tables, SQLite files or migration versions.
+Default to platform repositories: SwiftData on supported Apple targets, Room on Android and a browser store for web. Adapt selected stores to shared Rust or Swift value contracts. Keep SwiftData imports, `@Model` classes, `ModelContext`, Room entities and DAOs outside the shared domain core. Share identity, validation, commands and merge decisions where portable. Keep local schema definitions and migrations with their store adapters. Equivalent domain behaviour does not imply identical tables, SQLite files or migration versions.
 
 If one portable SQLite implementation would materially reduce duplication, first prove its library, driver, threading, encryption and migration support on every required Apple and Android target. Give that implementation ownership of its schema and connections. Do not open SwiftData's private store through Room or treat either framework's schema as a portable contract. Preserve native repositories when the portable dependency or bridge cannot meet the app's requirements.
 
@@ -21,7 +21,7 @@ Android's [offline-first guide](https://developer.android.com/topic/architecture
 
 ## Define repository and remote contracts
 
-Use value snapshots and typed commands across the SwiftJava API, such as `TaskSnapshot`, `RenameTask` and `ApplyTaskChanges`. Map store objects to snapshots inside their owning context or coroutine. Implement a supported generated protocol interface or consume typed effect requests and return typed completion events. Keep Room's Flow, suspending DAO calls and entities inside the Kotlin adapter; do not assume the generator translates them into Swift repository requirements. Let the reducer distinguish an optimistic edit, a successful local commit and a server acknowledgement.
+Use value snapshots and typed commands across the selected binding, such as `TaskSnapshot`, `RenameTask` and `ApplyTaskChanges`. Map store objects to snapshots inside their owning context or coroutine. Implement a supported generated protocol interface or consume typed effect requests and return typed completion events. Keep Room's Flow, suspending DAO calls and entities inside the Kotlin adapter; do not assume the generator translates them into Swift repository requirements. Let the reducer distinguish an optimistic edit, a successful local commit and a server acknowledgement.
 
 Record these semantics before implementing adapters:
 

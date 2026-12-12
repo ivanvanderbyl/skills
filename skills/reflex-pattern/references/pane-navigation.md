@@ -12,7 +12,7 @@ The rule comes from the model the Claude for iPhone Duo team published for Apple
 4. Navigation slides the window along the path one pane at a time. The order never changes, and no target reorders panes to suit its platform.
 5. Sliding back does not remove panes. A pane that slid out of the window stays on the path and returns when the window slides forward again.
 
-Every project must decide four things before building navigation, and record each with `decide`: its path of panes; the most panes a wide desktop window shows (this rule allows two, and an existing three-column design must choose); whether the web target loads the core as WebAssembly or ports the pane window (see [Optional web target](web-target.md)); and where the shared pane names and identifiers live.
+Record the path, maximum visible panes, capacity rule and shared identifiers in the [page map](platforms-and-pages.md). Keep the window in the selected business core, including [Wasm on web](web-target.md).
 
 ## Put the window in the core
 
@@ -25,7 +25,7 @@ The path, the trailing pane, the capacity and the full-screen flag are navigatio
 - Keep the core's owner in a holder that outlives the host's view: an AndroidX `ViewModel` on Android, never composition state, because a resize can recreate the activity.
 - A Reflex library embedded in the app, such as a chat component with its own core, leaves navigation to the app's core: it accepts navigation as an input and exposes a hook for the host's open action rather than recording its own selection.
 
-The `duo-pattern` skill in the same repository as this one bundles a tested implementation: `assets/PaneWindow.swift`, a value type with no platform imports, and `assets/PaneWindowTests.swift`. When `duo-pattern` is installed beside this skill, read its `SKILL.md`, copy both files into the core and its test target, and wrap the generic type in the app's concrete pane type before exporting it through a façade. On a real project the bundled tests passed unchanged apart from the module import; the wrapper's tests need cover only the mapping and the product's own rules. Otherwise write the state owner test-first from these cases:
+The `duo-pattern` skill in the same repository as this one bundles a tested implementation: `assets/PaneWindow.swift`, a value type with no platform imports, and `assets/PaneWindowTests.swift`. For Rust use the cases below as crate tests. For Swift, when `duo-pattern` is installed beside this skill, read its `SKILL.md`, copy both files into the core and its test target, and wrap the generic type in the app's concrete pane type before exporting it through a façade. On a real project the bundled tests passed unchanged apart from the module import; the wrapper's tests need cover only the mapping and the product's own rules. Otherwise write the state owner test-first from these cases:
 
 - `[Chat]` at capacity 2 becomes `[List, Chat]`. `[Chat, Artifact]` at capacity 1 becomes `[Artifact]`.
 - `back` stops while a wide window is still full, so a wide target never shows one pane beside an empty slot.
@@ -39,7 +39,7 @@ The last three cases, and the least-distance rule, are choices of this model tha
 
 ## Set capacity from width, with one threshold
 
-Choose between the narrow and the wide layout by the width the app has, never by device model, hinge state or user agent. The same two layouts then serve a folded and an unfolded phone, both orientations, a tablet, a split screen and a browser window.
+Use the recorded page map first. The following defaults apply only to unmapped panes. Choose between the narrow and the wide layout by the width the app has, never by device model, hinge state or user agent. The same two layouts then serve a folded and an unfolded phone, both orientations, a tablet, a split screen and a browser window.
 
 - iOS: the horizontal size class. Compact is 1, regular is 2.
 - Android: `currentWindowAdaptiveInfo().windowSizeClass` from `androidx.compose.material3.adaptive`, an `androidx.window.core.layout.WindowSizeClass`. Capacity is 2 when `isAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND, WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)` is true, which is 600 dp wide and 480 dp tall, and 1 otherwise. Android's documentation places most unfolded inner displays in portrait in the medium width class, and Material's default `calculatePaneScaffoldDirective` shows one pane there, so the default would leave an unfolded phone on one pane. The height test keeps a phone in landscape on one pane, which the same documentation calls impractical for two.
@@ -74,7 +74,7 @@ The first five are the reference team's stated rules. The rest follow from them 
 - Chrome that is not on the path, such as a destination rail or toolbar, is drawn outside the pane window and is not a pane.
 - A wide window can be far wider than an unfolded foldable. Give a page's column a readable maximum width and let the leading pane grow between bounds, so one wide layout serves both.
 - Replacing a platform bar with pane chrome must carry over every control the bar hosted, such as search, and inherits the bar's job of avoiding system controls. On iPadOS 26 and later, inset a top-corner control by the corner-adapted safe area (`directionalEdgeInsets(for: .safeArea(cornerAdaptation: .horizontal))`), which clears a floating window's controls where the plain safe area does not.
-- A platform control that conflicts with the rule, such as a drawer or a bottom sheet the platform's guidelines prefer, is a difference between targets: record it with `decide` and the user's words.
+- A platform control that changes the agreed navigation behaviour, such as a drawer or a bottom sheet the platform's guidelines prefer, is a difference between targets: record it with `decide` and the user's words.
 
 ## Record and verify
 

@@ -18,7 +18,7 @@ npx skills add ivanvanderbyl/skills --skill post-deploy-watch -a codex
 
 Add `-g` to install across projects. The repository uses the [Agent Skills format](https://agentskills.io/specification).
 
-To install the Reflex pattern skill for shared Swift cores and native Apple/Android apps, with an optional web target:
+To install Reflex for web, iOS and Android with a shared Rust or Swift business core:
 
 ```sh
 npx skills add ivanvanderbyl/skills --skill reflex-pattern
@@ -48,26 +48,29 @@ npx skills add ivanvanderbyl/skills --skill user-interface
 | --- | --- |
 | [duo-pattern](skills/duo-pattern/SKILL.md) | Lay out and navigate an app for iPhone Duo as a window over an ordered path of panes, so folding keeps the pane the user was on, with a tested Swift state owner and motion values fitted to the reference clip. |
 | [designing-interfaces](skills/designing-interfaces/SKILL.md) | Space pill-shaped buttons, chips, tags, badges, outlined labels and suggested-prompt buttons so a label keeps its padding against a round end and an icon sits concentric with it, using CSS formulas measured in a browser. The rules apply to every web pill and to custom-drawn pills on iOS and Android. Lay out a chat prompt input as a pill that grows into a two-row panel with a capped, scrolling editor. |
-| [user-interface](skills/user-interface/SKILL.md) | Design an app's shell and screens as an accessibility tree first, with every node at one of five depths, placed the same way on web, iOS and Android, then style it with the Graphical tokens and shell controls. Hand the design to another agent with the message template that had another agent rebuild the shell in one pass. |
-| [reflex-pattern](skills/reflex-pattern/SKILL.md) | Design, build, migrate or continue Swift/Android apps, and optionally a web app, with typed core contracts, native persistence adapters, external APIs, offline/online sync, shared tests and resumable project state. |
+| [user-interface](skills/user-interface/SKILL.md) | Design an app's shell and screens as an accessibility tree first, with every node at one of five depths, mapped to each selected platform and size, then style it with the Graphical tokens and shell controls. Hand the design to another agent with the message template that had another agent rebuild the shell in one pass. |
+| [reflex-pattern](skills/reflex-pattern/SKILL.md) | Select web, iOS and Android hosts, map each page across screen sizes and build one shared business core in Crux-inspired Rust or Foundation-free Swift with Wasm for web. |
 | [post-deploy-watch](skills/post-deploy-watch/SKILL.md) | Discover recent merges, verify production exposure, and run a dedicated watch for each PR for at least two complete business dates. |
 
-## Build native Swift and Android apps
+## Build one product for web, iOS and Android
+
+Choose the platforms at the start and amend the selection later. Use one shared business core in Rust with ideas from [Crux](https://redbadger.github.io/crux/) or in Swift without Foundation, compiled to Wasm for web. [Map each page](skills/reflex-pattern/references/platforms-and-pages.md) across supported sizes and selected hosts before building. Match web and Android styling and use native Liquid Glass for applicable iOS controls. Keep the behaviour shared.
 
 ```text
-$reflex-pattern design a shared Swift core with SwiftData and Room adapters
+$reflex-pattern plan a web and Android app with a Rust core and defer iOS
+$reflex-pattern map the screens for all three platforms with a Foundation-free Swift core
 $reflex-pattern convert this iOS repository into an Apple/Android monorepo
 $reflex-pattern continue this project
 $reflex-pattern add a web target on the same core
 ```
 
-Each run starts from the project's `.reflex/` directory. The bundled `scripts/reflex_state.py` reports the phase and the next step, records each executed check per target with its evidence, marks a result stale when its sources change, and keeps decisions with IDs. A later run therefore continues from the files, with no chat history. The web target compiles the core to WebAssembly with JavaScriptKit's BridgeJS, which its authors mark experimental.
+Each run starts from the project's `.reflex/` directory. The bundled `scripts/reflex_state.py` reports the phase and the next step, records each executed check per target with its evidence, marks a result stale when its sources change, and keeps decisions with IDs. A later run therefore continues from the files, with no chat history. The Swift web route uses JavaScriptKit’s experimental BridgeJS.
 
 Its design guideline for navigation is the Duo pattern's rule applied to every target: the core owns one window over an ordered path of panes, and each host sets how many panes fit from its width. The iPhone rule is checked against the reference clips; the Android and web mapping is taken from vendor documentation and has not been run on a device.
 
 For pill-shaped controls the skill states the two spacing rules and points to the designing-interfaces skill for the web CSS. The web target applies them to every pill. On iOS and Android a system control keeps its default spacing, and only a custom-drawn pill follows the rules. The rules were measured in a browser only, not on iOS or Android.
 
-The skill covers fresh projects, combining repositories and preserving an existing Apple package during migration. Its supporting references describe typed Swift/Kotlin contracts, native storage and migrations, sync recovery, API ownership, authentication, background work, platform services and testing. The guidance recommends architecture and verification steps; it does not supply a prebuilt application framework or sync engine.
+The skill covers fresh projects, combining repositories and preserving an existing Apple package during migration. Its supporting references describe typed Rust and Swift boundaries, native storage and migrations, sync recovery, API ownership, authentication, background work, platform services and testing. The guidance recommends architecture and verification steps; it does not supply a prebuilt application framework or sync engine.
 
 ## Lay out an app for iPhone Duo
 

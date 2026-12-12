@@ -1,10 +1,12 @@
 # Project state and continuation
 
-The project's `.reflex/` directory tells a later session where each feature stands and shows what each app has or lacks. Every Reflex run starts and ends with `scripts/reflex_state.py`. Run it; do not read it. Call it by its absolute path in this skill's directory and pass the project root with `--repo`. Every command prints JSON and supports `--help`.
+The project's `.reflex/` directory tells a later session where each feature stands and shows what each app has or lacks. The coordinator or solo implementer starts and ends each run with `scripts/reflex_state.py`. Run it; do not read it. Call it by its absolute path in this skill's directory and pass the project root with `--repo`. Every command prints JSON and supports `--help`.
 
 Contents: the run loop, the state directory, product context, targets and work items, receipts, decisions, handoff, adopting existing records, several repositories, limits of the helper.
 
 ## The run loop
+
+Assigned workers and independent reviewers read the current brief and page map. They may inspect `next`. Leave state writes and recovery of interrupted runs to the coordinator.
 
 1. Run `next`. It changes nothing. Under `matrix`, each live item has its resume note, item-level checks and behaviour results grouped by app. The report also shows the phase, any open or interrupted run, the last handoff and one step in `do`.
 2. Read the files listed in `read`: the product context, the status notes, the last closed run and the decisions. You do not need a run record to find an item's next step or gaps between apps. Read older runs only when one is cited.
@@ -45,21 +47,24 @@ Commit the directory with the change it describes. Separate sessions and sandbox
 
 ## Product context
 
-`product.md` is what keeps the surfaces one product. Fill it before the first item and keep it under about 100 lines. It records what the app is for, each target and whether it is required, the product's vocabulary, where user-visible strings, accessibility identifiers and design tokens are defined and how each target reads them, and the differences between targets that the user accepted. Give each of those one source that every target consumes or generates from. A value copied by hand into two targets will drift.
+`product.md` is what keeps the surfaces one product. Record the [platform selection, core, page hierarchy and control exclusions](platforms-and-pages.md) before the first item. For older projects add missing sections without replacing the existing record. Keep it under about 100 lines. It records what the app is for, each target and whether it is required, the product's vocabulary, where user-visible strings, accessibility identifiers and design tokens are defined and how each target reads them, and the differences between targets that the user accepted. Give each of those one source that every target consumes or generates from. A value copied by hand into two targets will drift.
 
 Build it from the code and the user's words, with the file or the quote each fact came from. Delete the `reflex:incomplete` line once it is true; `next` reports `product_context_incomplete` until then. The helper never rewrites this file.
 
 ## Targets and work items
 
-Declare each surface once with the source globs that belong to it:
+Declare the core and only the selected hosts with their actual source globs. This example selects all three hosts for Swift. For Rust use the shared crate and its build inputs instead, and include the selected bindings in each host.
 
 ```sh
 reflex_state.py target --repo <root> --name core --inputs 'Sources/AppCore/**' 'Package.swift'
+reflex_state.py target --repo <root> --name web --inputs 'platforms/web/**' 'Sources/AppWeb/**'
 reflex_state.py target --repo <root> --name ios --inputs 'platforms/apple/**'
 reflex_state.py target --repo <root> --name android --inputs 'platforms/android/**' 'Sources/AppBridge/**'
 ```
 
-Add `web` or any other target the same way. Include the façade, generated bindings' configuration and the shared journey tests in the target they affect. Globs decide staleness: a glob that is too narrow lets a result outlive the change that broke it, and one that is too wide reopens passes that nothing touched. Keep a shared journey's per-platform helpers in one file per platform, listed only in that platform's target, so editing the iOS helper does not make the web pass stale.
+For a scope change use `decide --supersedes`, update the page maps and run `next` after changing targets. Add or restore a platform with `target --name <host> --inputs <globs>`. To defer a selected host after a user decision, run `defer-target --name <host> --decision D-NNN` with the same `--repo`. This preserves the ledger and removes the host from active checks. Recheck restored hosts. Keep at least one selected host. Never defer an unavailable runner to clear a failure.
+
+Include the façade, generated bindings' configuration and the shared journey tests in the target they affect. Globs decide staleness: a glob that is too narrow lets a result outlive the change that broke it, and one that is too wide reopens passes that nothing touched. Keep a shared journey's per-platform helpers in one file per platform, listed only in that platform's target, so editing the iOS helper does not make the web pass stale.
 
 A work item is one feature or journey. Give it an acceptance result and list the behaviours a person can see or do, one short line each. Name the state each behaviour applies in, such as "after relaunch". A passing journey only proves the behaviours it asserts.
 
@@ -70,7 +75,7 @@ reflex_state.py item --repo <root> --id F-001 --behaviour "A save error keeps th
 
 - Items get stable IDs (`F-001`), and each item's behaviours get their own stable IDs (`B-001`, `B-002`). Cite both IDs when referring to a behaviour.
 - Without listed behaviours, the acceptance text is the only behaviour and existing `<target>:journey` commands still work. Adding the first named behaviour replaces the acceptance-only cells with unchecked rows. Prior slice proof still counts when choosing the phase or activating another item, but it does not verify the new rows. A shared journey names the behaviour IDs it covers.
-- Keep checks such as `core:unit` and `android:binding` per item. The helper requires `core:unit` when core is declared. Use `--require` for other checks, such as `ios:store` for a real migration or `android:motion`. The kinds are unit, integration, binding, store, journey, visual and motion.
+- Keep checks such as `core:unit` and `android:binding` per item. The helper requires `core:unit` when core is declared. For UI items follow [visual parity review](visual-parity-review.md) and require visual checks before implementation. Use `--require` for other checks, such as `ios:store` for a real migration or `android:motion`. The kinds are unit, integration, binding, store, journey, visual and motion.
 - `--ui-id` names an identifier every UI target must use. Define it once, in the core or in a file every target reads. `next` reports a target when the identifier appears in neither that target's sources nor the core's. Define an item's identifiers in its first core change; until then most of the attention list is `identifier-missing` noise.
 - Adding an app target adds a cell for every behaviour. Dropping an item, waiving a check with `waive` or recording a different behaviour needs the ID of a decision the user or a cited source settled. An assumption does not qualify. An app journey waiver still exempts that target's journey from the item's required checks; use `different` to cite a decision for one named behaviour rather than waive the whole journey.
 

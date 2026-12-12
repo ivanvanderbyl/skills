@@ -2,13 +2,13 @@
 
 Read this reference before you accept a host's UI change, review a pull request that changes any target's screens, or report a work item as done. Shared state, a shared journey and a green build do not show that the screens match. A target can pass every check and still lack a control, a column, a nesting level or a state that the reference has.
 
-Every visible difference between targets is a gap until the user accepts it for a platform-specific purpose. Find gaps by comparing captures against an inventory, record them, and fix them or ask about them. Do not describe them as simplifications.
+Compare every selected host to the [page map](platforms-and-pages.md) first. Match web and Android styling at equivalent sizes. For listed iOS controls, verify native Liquid Glass or its system fallback. Exclude only the mapped material and system geometry from matching. Check legibility, focus, actions and outcomes everywhere. Treat other differences as gaps unless accepted by the user.
 
 ## Name the reference and the accepted differences
 
 - Name a reference target for each screen in the brief. This is usually the first target to build the screen, or the one the user names. Review every other target against it.
-- An accepted difference is a decision in `decisions.md` that the user settled. List it in `product.md` under the accepted differences, with the screen, the element, the form on each target and the platform reason. Examples are a system navigation or tab bar, a native material such as Liquid Glass, a sheet in place of a side pane, a system picker, and haptics.
-- Treat every other difference as a gap. This includes a difference a worker chose because it is "simpler on mobile", "more native" or "a later task". An assumption recorded with `decide` does not become an accepted difference until the user confirms it.
+- A mapped default treatment needs no separate approval. An additional accepted difference is a decision in `decisions.md` that the user settled. List it in `product.md` under the accepted differences, with the screen, the element, the form on each target and the platform reason. Examples are a system navigation or tab bar, a sheet in place of a side pane, a system picker, and haptics.
+- Treat differences outside the map and accepted decisions as gaps. This includes a difference a worker chose because it is "simpler on mobile", "more native" or "a later task". An assumption recorded with `decide` does not become an accepted difference until the user confirms it.
 - A platform convention changes the control. It does not remove the behaviour. When a sheet replaces a side pane, the sheet must show the same fields and actions.
 
 ## Inventory the reference screen
@@ -24,7 +24,7 @@ Add each line that a person can see or do as a behaviour on the item (`item --be
 
 ## Coordinate independent platform reviews
 
-Before assigning implementation, put the review checklist in the active Reflex run record. Use one row per observable expectation and one result column per required platform, including the reference. Name the item, fixture, starting state, input and expected result. Give every implementation and review thread the same checklist and accepted differences. When the user changes the design, update the checklist, notify all affected threads and reopen the affected checks.
+Before assigning implementation, put the review checklist in the active Reflex run record. Use one row per observable expectation and one result column per required platform, including the reference. Name the item, fixture, starting state, input and expected result. Give every implementation and review thread the same checklist, page map, default exclusions and accepted differences. Require `<host>:visual` on the item for each selected host and `<host>:motion` for changed transitions. When the user changes the design, update the checklist, notify all affected threads and reopen the affected checks.
 
 Cover these four questions for each platform. Replace each example with the feature's actual acceptance check; if a category does not apply, say why.
 
@@ -43,7 +43,7 @@ For each cell keep only the latest result, reviewed revision and a receipt or ev
 
 1. Capture the reference and each target from the same fixture. Use the same logical width, appearance, text size and state for each capture. Use the core's sample data so every target shows the same rows.
 2. Put the captures side by side and check them against the inventory one line at a time. Compare content and order as well as presence: the same row fields, strings, number and date formats, sort order and default expansion.
-3. Compare the design tokens: colour roles, type steps, spacing, radii, and the current, selected and disabled treatments. A value that does not come from the token source is a gap, even when it looks close.
+3. Compare the design tokens: colour roles, type steps, spacing, radii, and the current, selected and disabled treatments. For app-drawn controls a value outside the token source is a gap. For mapped system controls check the specified native treatment and fallback.
 4. Use `<target>:journey` with `--behaviour` for individual behaviour results. Use item-level `<target>:visual` and `<target>:motion` receipts for executed comparisons, with `passed`, `failed` or `blocked` and a link to the relevant evidence. Keep raw test output out of the checklist.
 
 Source reading can find a gap. It cannot close one. Close a gap with a capture of the state that showed it.
@@ -51,7 +51,7 @@ Source reading can find a gap. It cannot close one. Close a gap with a capture o
 ## Report gaps
 
 - Record an observed absence as `missing`, a wrong result as `failed` and a user-accepted difference as `different` with its decision ID. A check you could not run is `blocked`, not evidence that the behaviour is missing. When you would write "simpler on iOS" or "web only" in a final reply, either fix the gap or ask the user whether to accept it, and restate what each target shows.
-- Before building a platform-specific difference, ask the user and record the decision. Do not record it after it ships.
+- Before building a difference outside the default styling exclusions and agreed map, ask the user and record the decision. Do not record it after it ships.
 - Do not close a work item while any inventory line is `missing` on a required target, or `different` without a decision.
 - When a slice cannot include a whole screen on one target, record the missing behaviours on that target and name the follow-up item. Do not add a smaller version of the screen and mark it present.
 
@@ -62,4 +62,4 @@ Source reading can find a gap. It cannot close one. Close a gap with a capture o
 - Visible constants (strings, timings, sample data, icon names and token values) come from the shared source, not from a literal in a host.
 - When a change replaces system chrome, the pull request lists every control that chrome hosted and shows where each one went.
 - Each control that is disabled or hidden on only one target cites the decision that allows it.
-- Each difference left in place cites an accepted decision listed in `product.md`.
+- Each difference outside the mapped defaults cites an accepted decision listed in `product.md`.

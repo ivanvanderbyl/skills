@@ -1,11 +1,13 @@
 ---
 name: user-interface
-description: "Designs and builds application shells and screens in the Graphical design language: write each screen's accessibility tree first at one of five depths, place the same tree on web, iOS and Android, follow one page template, take navigation patterns from Slack, then apply Graphical's tokens and shell controls. Use when building a new app UI, porting the design to another stack such as Go + SvelteKit, adding or restructuring screens, navigation, detail panes, tables or chat, or handing a UI design to another agent. For the spacing of a single pill-shaped control or a chat prompt input, use designing-interfaces."
+description: "Design, build or review app shells, screens and navigation. Map the accessibility hierarchy across sizes and selected platforms, apply Graphical controls and hand off designs. Use designing-interfaces for standalone pills or chat composers."
 ---
 
 # User interface
 
-Build an app's interface from its accessibility tree, then style it with Graphical.
+Start with the selected platforms and the page hierarchy. For Reflex projects read the selection, page maps and control exclusions in `.reflex/product.md` first. They take precedence over the guide’s example placements and thresholds. Revisit the map whenever platforms change.
+
+Match web and Android styling at equivalent sizes. Use native Liquid Glass for eligible iOS navigation, toolbar and floating controls with system fallbacks. List the affected controls before building. Only their material and system geometry are excluded from visual matching. Preserve content, actions, focus, contrast and accessible names.
 
 ## Resources
 
@@ -20,17 +22,18 @@ The guide's examples come from a personal finance app with an assistant: Inbox, 
    - 0, the app frame: holds everything and never changes between pages.
    - 1, navigation: destinations, the item that creates a new thing, and the list of recent items.
    - 2, the page: `main`, one `h1`, at most one primary action.
-   - 3, a detail: an `aside` with its own `h2` and a close control. It is a split beside the page at a view width of 840px or more and a sheet below that. It is never a new page.
+   - 3, a detail: an `aside` with its own `h2` and a close control. Map its split or sheet presentation to usable space. It is never a new page.
    - 4, transient: menus, dialogs, popovers and toolbars. They never navigate, and they return focus to the control that opened them.
    Escape walks up one level at a time.
-2. **Check that the same tree works on every platform.** A platform changes only where a node is placed, never whether it exists or where it sits in the hierarchy. Fill in the guide's placement table for web at 768px and wider, iOS or Android at 768px and wider, and any platform under 768px. A web screen whose tree can't be placed on a phone is not finished.
+2. **Map every page before building.** Place each node for each selected platform and supported size. Name the measured region and its exact boundaries. Cover input methods, safe areas, font scaling, Back, focus return and what survives a resize. Reuse the shell across pages and record exceptions. For a path pane use the core’s visibility snapshot. An independent layout rule must never hide one of its controls.
 3. **Follow the page template.** Every header uses the same order: the way out (Open sidebar, or Back to the parent page), then the h1, view tabs, page actions with the primary action first, More options, and the content. Inside the content, filters come first, then the list, then the empty state. The primary action is the only solid button on the page.
 4. **Use Slack for patterns the guide doesn't cover,** such as search, jump-to, mentions and saved items. Take the structure, not Slack's look.
-5. **Apply the look.** Port the Graphical tokens and the shell control set from the guide. That means the `--gt-*` variables, the Tailwind 4 theme, the `.gc-*` controls, the accent `#2b6fe0` and the amber tag colours. Then follow the design principles: minimal, every fact has one home, a small visual vocabulary, deliberate widths, and finish by subtraction.
+5. **Apply the look.** Map the Graphical tokens and shell controls to the selected platforms. On web use the `--gt-*` variables, the Tailwind 4 theme, the `.gc-*` controls, the accent `#2b6fe0` and the amber tag colours. Then follow the design principles: minimal, every fact has one home, a small visual vocabulary, deliberate widths, and finish by subtraction.
 6. **Verify.**
-   - Run ui-sdk's agent test (`createAgent`) to prove every control has a name and that the names in the tree exist.
+   - For native screens inspect the actual accessibility tree and exercise controls before and after size changes. Browser previews count only as web evidence.
+   - For web projects using ui-sdk run ui-sdk's agent test (`createAgent`) to prove every control has a name and that the names in the tree exist.
    - Check contrast in a real browser, not jsdom.
-   - Capture each posture at 2x with agent-browser and look at the captures.
+   - On web capture each posture at 2x with agent-browser and look at the captures.
 
 ## Stack notes for SvelteKit
 
@@ -55,7 +58,7 @@ Some choices are product decisions. List them and ask the user instead of decidi
 
 Follow [references/handoff.md](references/handoff.md):
 
-- Name the target stack.
+- Name the stack, selected platforms and page maps, including control styling exclusions.
 - Point at the full guide.
 - Summarise each section of the guide in order.
 - List the source files.

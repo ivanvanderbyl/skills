@@ -1,6 +1,6 @@
 # External APIs and platform services
 
-Read this reference when a shared Swift core needs an API, authentication, streaming or background transfer. Choose ownership explicitly and map service results into [typed app contracts](typed-contracts.md). The guidance is not proof that a particular networking package works in a Swift Android build.
+Read this reference when a shared core needs an API, authentication, streaming or background transfer. Choose ownership explicitly and map service results into [typed app contracts](core-and-contract.md). Keep Foundation-dependent clients outside the shared Swift core. The guidance is not proof that a particular networking package works in a Swift Android build.
 
 ## Assign one owner to each operation
 
@@ -8,7 +8,7 @@ Record who owns request construction, transport execution, credentials, refresh,
 
 | Route | Use when | Required proof |
 | --- | --- | --- |
-| Shared Swift service | The client and its dependencies compile and behave on both Apple and Android, and the operation fits the core's lifecycle | Real HTTP, TLS, decoding, timeout, cancellation and streaming checks on both hosts; dependency and runtime packaging for Android |
+| Swift service adapter outside the core | The client and its dependencies compile and behave on both Apple and Android, and the operation fits the core's lifecycle | Real HTTP, TLS, decoding, timeout, cancellation and streaming checks on both hosts; dependency and runtime packaging for Android |
 | Native host adapter | The existing app owns the API client, an SDK is platform-specific, or an operation needs OS credentials/background facilities | Equivalent typed effects/results and policy across Apple and Kotlin adapters; real native lifecycle checks |
 | Shared policy with native transport | Product mapping and sync policy should be shared while hosts execute requests | A narrow transport/service interface, one retry owner and explicit credential access; no duplicate reducer decisions in the adapters |
 

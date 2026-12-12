@@ -1,20 +1,22 @@
 # Projects and migrations
 
-Select the route that matches the supplied repositories. Preserve approved platform and core choices. A native Android port can use Kotlin/Compose with a shared Swift core; it does not require rewriting SwiftUI in Kotlin.
+Start from the [platform selection and page maps](platforms-and-pages.md). Preserve approved host frameworks and select a single [Rust or Swift business core](core-and-contract.md).
 
 ## Recommended monorepo
 
-Recommend one monorepo for a co-shipped Swift core and native Apple/Android apps. Keep the core, SwiftJava generation, platform adapters and shared e2e fixtures in one reviewable change. Preserve the root `Package.swift` for existing source consumers. Keep SwiftPM/Xcode and Gradle as the native build systems; the root JavaScript package supplies shared e2e tooling.
+Prefer one repository for the core, selected platform adapters, generated bindings and shared fixtures when they ship together. Preserve existing package entry points.
 
 Keep the project-local decision/evidence index with that code, following [Project evidence and continuation](evidence-and-resumption.md). Map existing architecture, backlog and validation documents rather than duplicating them. When importing separate repositories, preserve their evidence and source provenance; identify which coordination record subsequent runs should use.
 
 Use separate repositories when the project's ownership or distribution requirements call for them. Pin the shared core artifacts and fixtures in each consumer. Do not consolidate repositories by force when their release boundaries must remain independent.
 
-## New Apple and Android projects
+## New projects
 
-Start with one observable journey and its typed state/action contract. Choose data authority and online/offline behaviour for that journey. Inspect the installed compiler, SDKs and native build tools before choosing the first build targets. Build the UI-free core and a persistent host CLI, then connect an Apple demo and an Android demo to that owner. Make the same input and expected result run through the core and both native interfaces. A pair of empty projects does not prove the architecture.
+Start with one journey through the headless core and each selected host. For Rust, keep the shared crate, CLI, native bindings and web Wasm adapter separate from shell code. For Swift, keep Foundation in the adapters. Use [web target](web-target.md) for either core when selected. Check installed tools and record unavailable targets as blocked.
 
-For a new monorepo, this is one usable layout:
+### Example Swift layout with both mobile hosts
+
+Omit unselected hosts and add `platforms/web/` for a selected web shell.
 
 ```text
 Package.swift
@@ -51,9 +53,9 @@ Choose one canonical shared test suite and make both repositories run the releva
 1. Inventory public library products, minimum OS versions, package URLs, pinned revisions, targets, schemes, snapshots, resource bundles and build scripts. Include macOS if supported.
 2. Record current dirty files and existing test failures. Use an isolated branch or worktree when local work would otherwise mix with the migration. Preserve user changes in the source checkout.
 3. Extract the portable target before changing layout broadly. Keep source-compatible exports or adapters for existing public types. Build a small external consumer using the original import and package URL shape.
-4. Add Android and the SwiftJava generation/build path alongside the Apple implementation. If an internal Protobuf/JSON dispatcher exists, migrate it through the typed façade as described in [typed contracts](typed-contracts.md#build-compatibility-and-migration). Move Apple directories only where the move improves ownership or tooling. An operational monorepo does not require renaming every directory.
+4. Add only selected hosts. For Swift on Android, add the SwiftJava generation/build path alongside the Apple implementation. If an internal Protobuf/JSON dispatcher exists, migrate it through the typed façade as described in [typed contracts](typed-contracts.md#build-compatibility-and-migration). Move Apple directories only where the move improves ownership or tooling. An operational monorepo does not require renaming every directory.
 5. Update manifest paths, XcodeGen inputs, generated Xcode projects, scheme references, script working directories, CI path filters and documentation together. Preserve resource and snapshot lookup relative to their new source paths.
-6. Run the existing semantic tests and build each supplied Apple demo. Preserve supported macOS checks. If the package has no demo, use a small independent public consumer to verify its import, initializers and resources. Add Android as a required consumer of the shared core rather than a copied implementation.
+6. Run the existing semantic tests and build each supplied Apple demo. Preserve supported macOS checks. If the package has no demo, use a small independent public consumer to verify its import, initializers and resources. Connect each new host to the same core.
 
 Inventory existing SwiftData/Core Data stores and CloudKit or custom-server sync before moving persistence ownership. Preserve stable domain IDs, pending edits, relationship semantics and account mapping. Adding Room does not migrate or synchronize an Apple store. Build explicit adapter mappings and test actual released-store upgrades.
 
@@ -76,4 +78,4 @@ After import, run each platform's existing checks before core extraction. Resolv
 
 ## Completion evidence
 
-Record the source revisions, resulting layout, public compatibility checks and commands for building each host. Include a clean consumer build, one shared behaviour journey on every core host, one mobile journey on both native apps and platform-specific checks that remain required. List untested features and pre-existing failures separately from new regressions.
+Record the source revisions, resulting layout, public compatibility checks and commands for building each host. Include a clean consumer build, one shared behaviour journey through the core and every selected app and platform-specific checks that remain required. List untested features and pre-existing failures separately from new regressions.

@@ -88,6 +88,58 @@ class Receipts(unittest.TestCase):
         self.assertEqual(code, 0, result)
         return result
 
+    def test_setup_starts_with_platform_core_and_page_choices(self):
+        product = self.root / ".reflex/product.md"
+        template = product.read_text()
+        for term in ("web, iOS and Android", "Rust", "Foundation-free Swift", "Wasm", "Page maps", "Liquid Glass"):
+            self.assertIn(term, template)
+        product.write_text("Existing project")
+        self.call("init")
+        self.assertEqual(product.read_text(), "Existing project")
+
+    def test_defer_and_restore_host_preserves_ledger_and_reopens_only_its_passes(self):
+        ios = ("target", "--name", "ios", "--inputs", "app.txt")
+        self.call(*ios)
+        self.call("item", "--id", "F-001", "--behaviour", "Title is visible", "--require", "ios:visual")
+        receipt = ("receipt", "--item", "F-001", "--command", "run checks", "--executed", "1")
+        for name in ("ios", "web"):
+            self.call(*receipt, "--check", name + ":journey", "--behaviour", "B-001", "--result", "present")
+        self.call(*receipt, "--check", "ios:visual", "--result", "passed")
+        self.assertEqual(self.call("next")["matrix"][0]["state"], "verified")
+        before = self.ledger.read_bytes()
+        decision = self.call("decide", "--title", "Defer iOS", "--decision", "Web first", "--reason", "Scope",
+                             "--authority", "user", "--authority-ref", "Move iOS to next quarter")
+        self.call("defer-target", "--name", "ios", "--decision", decision["id"])
+        view = self.call("next")
+        self.assertEqual(set(view["targets"]), {"web"})
+        self.assertEqual(view["deferred_targets"]["ios"], {"inputs": ["app.txt"], "decision": decision["id"]})
+        self.assertEqual(set(view["matrix"][0]["apps"]), {"web"})
+        self.assertEqual(view["matrix"][0]["checks"], {})
+        self.assertEqual(view["matrix"][0]["state"], "verified")
+        self.assertEqual(before, self.ledger.read_bytes())
+        self.call(*ios)
+        view = self.call("next")
+        self.assertEqual(view["deferred_targets"], {})
+        row = view["matrix"][0]
+        self.assertEqual(row["apps"]["ios"][0]["state"], "stale")
+        self.assertEqual(row["checks"]["ios:visual"], "stale")
+        self.assertEqual(row["apps"]["web"][0]["state"], "present")
+        self.call(*receipt, "--check", "ios:journey", "--behaviour", "B-001", "--result", "present")
+        self.call(*receipt, "--check", "ios:visual", "--result", "passed")
+        self.call(*ios)
+        self.assertEqual(self.call("next")["matrix"][0]["state"], "verified")
+
+    def test_defer_refuses_core_last_host_and_non_user_decisions(self):
+        self.call("target", "--name", "core", "--inputs", "app.txt")
+        for name in ("core", "web", "unknown"):
+            self.assertEqual(run(self.root, "defer-target", "--name", name, "--decision", "D-001")[0], 2)
+        self.call("target", "--name", "android", "--inputs", "app.txt")
+        for authority in ("experiment", "assumption"):
+            d = self.call("decide", "--title", "No runner", "--decision", "Skip", "--reason", "Test",
+                          "--authority", authority, "--authority-ref", "Unavailable")
+            self.assertEqual(run(self.root, "defer-target", "--name", "android", "--decision", d["id"])[0], 2)
+        self.assertEqual(set(self.call("next")["targets"]), {"core", "web", "android"})
+
     def test_implicit_behaviour_keeps_the_journey_check_and_replaces_its_receipt(self):
         args = ("receipt", "--item", "F-001", "--check", "web:journey", "--result", "passed", "--command", "run checks")
         self.call(*args, "--executed", "3")
