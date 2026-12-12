@@ -4,7 +4,7 @@ Use one set of behaviour expectations across all selected hosts. Exercise the re
 
 ## Choose the test layer
 
-Keep one suite with common fixture semantics. Select `@e2e-dev/mobile` for iOS and Android and [the web engine](web-target.md#shared-journeys) for browser journeys. Run only the selected targets. Keep focused tests with each module.
+For UI flows run [one Python-driven visual journey](visual-journeys.md) with labelled screenshots inside the shared e2e test. Keep one suite with common fixture semantics. Select `@e2e-dev/mobile` for iOS and Android and [the web engine](web-target.md#shared-journeys) for browser journeys. Run only the selected targets. Keep focused tests with each module.
 
 | Scope | Recommended runner | Evidence |
 | --- | --- | --- |
