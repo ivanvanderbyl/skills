@@ -853,6 +853,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** after a stack-wide push, check the latest run for each workflow on the exact head. Read the failing job's output before treating an aggregate failure as a failing assertion or an interrupted scanner as a vulnerability finding. Record the interruption and any rerun separately.
 - **Skill:** relates to diagnosing CI and recording run evidence in `reflex-pattern/references/evidence-and-resumption.md`.
 
+### A generated iOS project on a hosted Mac resolved a newer package than the committed lock file
+
+- **Date:** 2026-12-13
+- **Strength:** reported by an iOS worker's summary; no build log, lock file contents or project specification line was in its thread's output. Suspected: the mechanism, that the project generated on the hosted Mac resolved packages afresh within the range the specification allows instead of honouring the committed `Package.resolved`.
+- **What happened:** a simulator build through Limrun's CLI 0.52.1 with Xcode 27.2 used the Clerk SDK 1.8.1, while the app's committed `Package.resolved` pins 1.6.1. The app's XcodeGen specification declares the package with a range that allows compatible updates. Both signed-out UI builds succeeded, and the committed lock file was not changed in the repository.
+- **Lesson:** when the Xcode project is generated in the build environment, the committed lock file may not decide which dependency versions the build uses. Read the resolved versions from the build log and record them in the receipt's environment, and pin exact versions in the project specification for dependencies whose behaviour is being compared across targets.
+- **Skill:** related to `reflex-pattern/references/evidence-and-resumption.md`, section \"Receipts\" (`--environment`), and `reflex-pattern/references/projects-and-migrations.md`. Proposed change, once the build log confirms it: say that receipts record the dependency versions the build actually resolved, not the ones the lock file names.
+
 ### Python 3.14's `tarfile` refuses the Swift Android SDK archive
 
 - **Date:** 2026-11-28
