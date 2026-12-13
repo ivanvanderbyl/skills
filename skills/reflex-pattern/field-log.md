@@ -751,6 +751,14 @@ A product with iOS, Android and web apps built on one Swift core with the `refle
 - **Lesson:** when a sandbox scopes credentials per repository, a 404 from another repository can mean the wrong token rather than a missing resource. Run cross-repository fetches from a directory whose `origin` is that repository, and record that directory in the fetch script, rather than adding a long-lived token.
 - **Skill:** outside both skills' guidance, which is host-neutral; relevant to the entry on fetching a private package for a hosted build Mac and to proving a library's CI artifact in the host, which both fetch across repositories. Proposed change: none; recorded for projects in sandboxes with per-repository credentials.
 
+### A generated iOS project on a hosted Mac resolved a newer package than the committed lock file
+
+- **Date:** 2026-12-13
+- **Strength:** reported by an iOS worker's summary; no build log, lock file contents or project specification line was in its thread's output. Suspected: the mechanism, that the project generated on the hosted Mac resolved packages afresh within the range the specification allows instead of honouring the committed `Package.resolved`.
+- **What happened:** a simulator build through Limrun's CLI 0.52.1 with Xcode 27.2 used the Clerk SDK 1.8.1, while the app's committed `Package.resolved` pins 1.6.1. The app's XcodeGen specification declares the package with a range that allows compatible updates. Both signed-out UI builds succeeded, and the committed lock file was not changed in the repository.
+- **Lesson:** when the Xcode project is generated in the build environment, the committed lock file may not decide which dependency versions the build uses. Read the resolved versions from the build log and record them in the receipt's environment, and pin exact versions in the project specification for dependencies whose behaviour is being compared across targets.
+- **Skill:** related to `reflex-pattern/references/evidence-and-resumption.md`, section \"Receipts\" (`--environment`), and `reflex-pattern/references/projects-and-migrations.md`. Proposed change, once the build log confirms it: say that receipts record the dependency versions the build actually resolved, not the ones the lock file names.
+
 ### Python 3.14's `tarfile` refuses the Swift Android SDK archive
 
 - **Date:** 2026-11-28
