@@ -145,6 +145,8 @@ Put every tool a check needs, including host-side tools for hosted devices such 
 
 Build each app before its device job. Require the shared test selection to execute on every selected host and report results separately. Fail missing targets, unbuilt artifacts and unexpected skips. Keep behavior failures separate from runner/device setup failures without turning either into a pass.
 
+On a hosted Linux runner, grant KVM access to the Android emulator in the step immediately before the emulator starts, then check read and write access there. A grant made at the start of the job can be lost by the time the emulator launches: a package install that restarts system services may reset `/dev/kvm` to its default mode. An emulator action that finds no access may fall back to `-accel off`, which current emulators refuse, and the job then fails only as a boot timeout. Fail the job as soon as hardware acceleration is off, and look for the acceleration line and the emulator's own errors in the log before retrying a boot timeout.
+
 Run fast native unit jobs before expensive device jobs. Keep core unit, Kotlin host-unit, native integration and shared e2e results distinct. A Swift/Android monorepo pipeline can build the SwiftJava bindings once for the required ABI matrix, then supply matching artifacts to Android consumers and the shared mobile jobs. Scope jobs by changed modules while retaining every affected platform gate for changes to the core, façade or shared journey contract.
 
 Archive enough state, logs, screenshots and video to diagnose failures. Verify fresh install and an independent package consumer. Report which OS/ABI/device and availability branches ran; do not infer coverage of older supported systems from a latest-OS run.
