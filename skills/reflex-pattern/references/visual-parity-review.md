@@ -28,6 +28,8 @@ Add each line that a person can see or do as a behaviour on the item (`item --be
 
 Before assigning implementation, put the review checklist in the active Reflex run record. Use one row per observable expectation and one result column per required platform, including the reference. Name the item, fixture, starting state, input and expected result. Give every implementation and review thread the same checklist, page map, default exclusions and accepted differences. Use `item --ui` for visual checks across selected hosts or `item --motion` for both visual and motion checks. Pin the reference, fixture and expectations with `--review-spec` as described in [receipts](evidence-and-resumption.md#receipts). Follow [Amp implementation threads](amp-threads.md) when coordinating in Amp. When the user changes the design, update the checklist, notify all affected threads and reopen the affected checks.
 
+For iPhone Duo, include [pose and Split View checks](iphone-duo.md#verify-on-duo) in the iOS column of the same journey. Check each affected placement even when the width class stays the same.
+
 Cover these four questions for each platform. Replace each example with the feature's actual acceptance check; if a category does not apply, say why.
 
 | Review area | Example check on a dismissible overlay | Evidence to inspect |

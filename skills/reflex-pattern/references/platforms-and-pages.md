@@ -30,15 +30,21 @@ Before assigning hosts, map [edge gestures, control locations and touch bounds](
 
 Shared hierarchy: account frame → main navigation → Transactions (search, filters, list) → transaction details (Edit, Close) → edit dialog (Save, Cancel). The list and detail are path panes. The navigation rail is shell chrome. The dialog is transient.
 
-The example below shows all three hosts after Android joins. Replace these illustrative thresholds with project decisions. Choose shell chrome from the outer safe window. Measure pane capacity in the remaining space after that chrome. A rail must never toggle based on space it consumes. Check compact height and keyboard visibility as well as width.
+This example shows all three hosts after Android joins. Choose shell chrome from the outer safe window. A rail must never toggle based on space it consumes. Check compact height and keyboard visibility as well as width.
 
-| Outer window width | Web | Android | iOS |
-| --- | --- | --- | --- |
-| Compact, below 600 CSS px, 600 dp or 600 pt respectively | Bottom navigation, list or selected detail with Back | Same layout, system Back also returns | Native tab bar and navigation controls, one pane, respect safe areas |
-| Medium, 600 to below 840 in host units | Rail, one pane, Edit opens a dialog | Same rail, pane and dialog, handle IME insets | Native sidebar access, one pane, Edit opens a sheet |
-| Expanded, at least 840 in host units | Rail, list beside detail, Close restores list focus | Same layout, avoid any separating hinge | Sidebar, split list and detail, native Close |
+On iOS, use the horizontal size class. At compact width, use native tabs and show the list or the selected detail with Back. At regular width, keep sidebar access and show the list beside the detail with Close. Edit opens a sheet in either layout. For [iPhone Duo](iphone-duo.md), map the list’s filters, the detail’s actions and the sheet’s controls as the safe area and bar placement change.
 
-In this example require at least 720 usable units for the pair of panes and 480 units of height. In an expanded window with less space or a separating hinge that obscures either pane, keep expanded chrome and fall back to one pane with the selected transaction. On resize, fold or rotation retain the active item, draft, selection, scroll anchor and logical focus. Closing Edit returns focus to Edit. Closing the detail returns to the originating row. Check just below and at each threshold in both directions, with populated and empty states, large text and the keyboard open where relevant.
+On web and Android, replace these illustrative thresholds with project decisions. Measure pane capacity in the remaining space after shell chrome.
+
+| Outer window width | Web | Android |
+| --- | --- | --- |
+| Compact, below 600 CSS px or 600 dp | Bottom navigation, list or selected detail with Back | Same layout, system Back also returns |
+| Medium, 600 to below 840 in host units | Rail, one pane, Edit opens a dialog | Same rail, pane and dialog, handle IME insets |
+| Expanded, at least 840 in host units | Rail, list beside detail, Close restores list focus | Same layout, avoid any separating hinge |
+
+In this example, web and Android require at least 720 usable units for the pair of panes and 480 units of height. In an expanded window with less space or a separating hinge that obscures either pane, keep expanded chrome and fall back to one pane with the selected transaction.
+
+On every host, retain the active item, draft, selection, scroll anchor and logical focus on resize, fold or rotation. Closing Edit returns focus to Edit. Closing the detail returns to the originating row. Check just below and at each threshold in both directions, with populated and empty states, large text and the keyboard open where relevant.
 
 ## Set control styling before implementation
 
