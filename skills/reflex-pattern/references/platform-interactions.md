@@ -18,7 +18,7 @@ Preview an interactive transition without mutating durable state. On cancellatio
 
 ## Where controls live
 
-These defaults apply when a project has no more specific placement. Match web and Android chrome at equivalent widths. Use native iOS control roles and system spacing, including Liquid Glass where supported.
+These defaults apply when a project has no more specific placement. Match web and Android chrome at equivalent widths. Use native iOS control roles and system spacing, including Liquid Glass where supported. On [iPhone Duo](iphone-duo.md#let-ios-place-the-bars), treat leading and trailing bar slots as semantic roles. Let iOS place them on the current axis and choose which edge carries vertical controls.
 
 | Role | Web and Android | iOS |
 | --- | --- | --- |

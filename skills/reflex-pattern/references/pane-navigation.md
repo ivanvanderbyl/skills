@@ -2,13 +2,13 @@
 
 Read this when the app has more than one level of navigation, such as a list and its detail, and any target can show two levels side by side: a foldable, a tablet, a resizable window or a desktop browser. It is a design guideline. Apply it when the project has no established navigation model, and record a decision when the user chooses another.
 
-The rule comes from the model the Claude for iPhone Duo team published for Apple's folding iPhone, checked frame by frame against their clips. Applying it to Android and the web is this skill's extension. It was not observed on those targets, so say so when you report.
+The pane window is a Reflex navigation convention checked frame by frame against the Claude for iPhone Duo team’s clips. Apple’s [iPhone Duo guidance](iphone-duo.md) covers how the iOS host lays out the result. Applying the window to Android and the web is this skill’s extension. It was not observed on those targets, so say so when you report.
 
 ## The rule
 
 1. Order the app's screens as one **path of panes**, from general to specific. The reference app's path is Sidebar, List, Chat, Artifact.
 2. Every target shows a **window** of adjacent panes that ends at the **trailing pane**: the most specific pane on screen. The window holds one pane when the width is narrow and two when it is wide. That number is the **capacity**.
-3. A fold, unfold, rotation or window resize changes only the capacity. The trailing pane stays, and the pane before it appears or disappears on the leading side. `[Chat]` widens to `[List, Chat]`; `[Chat, Artifact]` narrows to `[Artifact]`.
+3. A fold, unfold, rotation or resize can change capacity without changing the path. When capacity changes, keep the trailing pane and show or hide its predecessor on the leading side. `[Chat]` widens to `[List, Chat]`; `[Chat, Artifact]` narrows to `[Artifact]`.
 4. Navigation slides the window along the path one pane at a time. The order never changes, and no target reorders panes to suit its platform.
 5. Sliding back does not remove panes. A pane that slid out of the window stays on the path and returns when the window slides forward again.
 
@@ -21,7 +21,7 @@ The path, the trailing pane, the capacity and the full-screen flag are navigatio
 - The core holds one pane window and handles six events: `resize(to:)` for a new capacity, `forward`, `back`, `open(pane)`, `close(pane)` and `toggleExpanded`, which lets the trailing pane fill a wide window and brings side by side back.
 - Each façade exposes a concrete snapshot: the visible panes in order, and whether back, forward and full screen are available. Hosts render that snapshot and never decide which panes show.
 - The snapshot also carries everything a host needs to draw, so no host derives it. Include the next hidden pane (the pane after the trailing pane when forward is available) when a design shows a pane partly in view, such as a page slid aside behind a narrow sidebar, and name each control choice that depends on pane state, such as whether the trailing pane shows back, close or nothing, as a concrete enum. A host that caches the last pane it saw, or computes a predicate from snapshot fields, is a second owner; when two hosts need the same value, it belongs in the snapshot. Do not give one flag two meanings, such as full screen for both a collapsed sidebar and an expanded detail.
-- A host sends two kinds of input: the capacity when its width changes, and the user's navigation. Apply [platform interaction defaults](platform-interactions.md). Dispatch `back` once only when the completed action resolves to a backward pane slide. Restore a browser history destination directly when it selects another path. A cancelled swipe or consumed dismissal leaves the pane window alone.
+- Report the host’s initial capacity and any changes to it. Forward the user’s navigation separately. Apply [platform interaction defaults](platform-interactions.md). Dispatch `back` once only when the completed action resolves to a backward pane slide. Restore a browser history destination directly when it selects another path. A cancelled swipe or consumed dismissal leaves the pane window alone.
 - Keep the core's owner in a holder that outlives the host's view: an AndroidX `ViewModel` on Android, never composition state, because a resize can recreate the activity.
 - A Reflex library embedded in the app, such as a chat component with its own core, leaves navigation to the app's core: it accepts navigation as an input and exposes a hook for the host's open action rather than recording its own selection.
 
@@ -41,7 +41,7 @@ The last three cases, and the least-distance rule, are choices of this model tha
 
 Use the recorded page map first. The following defaults apply only to unmapped panes. Choose between the narrow and the wide layout by the width the app has, never by device model, hinge state or user agent. The same two layouts then serve a folded and an unfolded phone, both orientations, a tablet, a split screen and a browser window.
 
-- iOS: the horizontal size class. Compact is 1, regular is 2.
+- iOS: use the window’s horizontal size class. Compact is 1, regular is 2. Handle [reserved regions](iphone-duo.md#accommodate-reserved-regions) in the host without adding a second navigation owner.
 - Android: `currentWindowAdaptiveInfo().windowSizeClass` from `androidx.compose.material3.adaptive`, an `androidx.window.core.layout.WindowSizeClass`. Capacity is 2 when `isAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND, WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)` is true, which is 600 dp wide and 480 dp tall, and 1 otherwise. Android's documentation places most unfolded inner displays in portrait in the medium width class, and Material's default `calculatePaneScaffoldDirective` shows one pane there, so the default would leave an unfolded phone on one pane. The height test keeps a phone in landscape on one pane, which the same documentation calls impractical for two.
 - Web: the width of the outermost element whose width capacity does not change, read with a `ResizeObserver` and compared in script with the threshold's generated numeric value. Capacity is 2 from 600 CSS px. Measure outside anything capacity mounts or resizes: a rail that appears only at capacity 2 beside the measured element shrinks it below the threshold and the layout oscillates. Set the capacity on the shell as an attribute, such as `data-capacity`, and let CSS style from it. A container query cannot read the threshold token, because custom properties are not resolved in size query conditions, and a second breakpoint in CSS can disagree with the snapshot. Delete older breakpoints that show or hide controls; the snapshot is the only switch.
 
